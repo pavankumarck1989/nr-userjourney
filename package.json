@@ -1,0 +1,25 @@
+{
+    "private": true,
+    "name": "nr-userjourney",
+    "version": "1.0.0",
+    "description": "Telemetry-based user journeys for browser applications (New Relic Nerdpack)",
+    "license": "Apache-2.0",
+    "scripts": {
+        "start": "nr1 nerdpack:serve",
+        "build": "nr1 nerdpack:build",
+        "test": "exit 0"
+    },
+    "nr1": {
+        "uuid": "a93327bc-74da-4825-80a7-e80047e3a810"
+    },
+    "dependencies": {
+        "prop-types": "15.7.2",
+        "react": "17.0.2",
+        "react-dom": "17.0.2"
+    },
+    "browserslist": [
+        "last 2 versions",
+        "not ie < 11",
+        "not dead"
+    ]
+}

@@ -1,0 +1,6 @@
+{
+  "schemaType": "NERDLET",
+  "id": "home",
+  "displayName": "User journeys",
+  "description": "Sessions overview: pick an application, filter sessions and open a journey"
+}

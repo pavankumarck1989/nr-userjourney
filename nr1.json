@@ -1,0 +1,6 @@
+{
+    "schemaType": "NERDPACK",
+    "id": "a93327bc-74da-4825-80a7-e80047e3a810",
+    "displayName": "User Journey",
+    "description": "Telemetry-based user journeys for browser applications: follow a session or a case screen by screen, see what was slow or failed, and hand findings to support and engineering."
+}

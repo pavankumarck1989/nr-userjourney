@@ -1,0 +1,6 @@
+{
+  "schemaType": "NERDLET",
+  "id": "session-detail",
+  "displayName": "Session journey",
+  "description": "Journey, findings and case timing for a single session"
+}

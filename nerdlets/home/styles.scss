@@ -1,0 +1,398 @@
+// Colors are semi-transparent / inherited so they work in light and dark mode.
+.uj-page {
+  --uj-line: rgba(128, 128, 128, 0.32);
+  --uj-line-soft: rgba(128, 128, 128, 0.18);
+  --uj-hover: rgba(128, 128, 128, 0.1);
+  --uj-red: #e5484d;
+  --uj-green: #2fb344;
+  --uj-blue: #1d8bf0;
+  --uj-amber: #f0a020;
+
+  padding: 16px 24px 32px;
+}
+
+.uj-subtitle {
+  font-size: 13px;
+  opacity: 0.7;
+  margin-bottom: 12px;
+}
+
+// ---- Cards & charts ------------------------------------------------------
+.uj-card {
+  min-width: 0;
+  border: 1px solid var(--uj-line);
+  border-radius: 6px;
+
+  &__title {
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--uj-line-soft);
+  }
+
+  &__body {
+    height: 210px;
+    padding: 6px 8px;
+  }
+}
+
+.uj-charts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+// ---- Filters -------------------------------------------------------------
+.uj-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+
+.uj-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding-bottom: 6px;
+}
+
+// ---- KPIs ----------------------------------------------------------------
+.uj-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.uj-kpi {
+  padding: 12px 16px;
+  border: 1px solid var(--uj-line);
+  border-left-width: 4px;
+  border-radius: 6px;
+
+  &__value {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  &__label {
+    font-size: 12px;
+    opacity: 0.75;
+  }
+
+  &__sub {
+    font-size: 11px;
+    opacity: 0.55;
+    margin-top: 2px;
+  }
+
+  &--warn {
+    border-left-color: var(--uj-red);
+
+    .uj-kpi__value {
+      color: var(--uj-red);
+    }
+  }
+
+  &--good {
+    border-left-color: var(--uj-green);
+
+    .uj-kpi__value {
+      color: var(--uj-green);
+    }
+  }
+}
+
+// ---- Table ---------------------------------------------------------------
+.uj-tablecard {
+  overflow: hidden;
+}
+
+.uj-tablewrap {
+  overflow-x: auto;
+}
+
+.uj-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+
+  th,
+  td {
+    padding: 10px 14px;
+    text-align: left;
+    vertical-align: middle;
+    border-right: 1px solid var(--uj-line-soft);
+    border-bottom: 1px solid var(--uj-line-soft);
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &:last-child {
+      border-right: 0;
+    }
+  }
+
+  th {
+    font-weight: 600;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--uj-line);
+    background: var(--uj-hover);
+
+    &:hover {
+      opacity: 0.8;
+    }
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.uj-row {
+  cursor: pointer;
+
+  &:hover,
+  &:focus {
+    background: var(--uj-hover);
+    outline: none;
+  }
+}
+
+.uj-right {
+  text-align: right !important;
+}
+
+.uj-user {
+  font-weight: 600;
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uj-muted {
+  opacity: 0.6;
+}
+
+.uj-small {
+  font-size: 12px;
+}
+
+.uj-case {
+  font-family: monospace;
+  font-size: 12px;
+}
+
+// role chips
+.uj-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 11px;
+  border-radius: 10px;
+  border: 1px solid var(--uj-line);
+
+  &--agent {
+    color: var(--uj-blue);
+    border-color: var(--uj-blue);
+  }
+
+  &--client {
+    color: var(--uj-green);
+    border-color: var(--uj-green);
+  }
+
+  &--staff {
+    color: var(--uj-amber);
+    border-color: var(--uj-amber);
+  }
+}
+
+// session status
+.uj-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, 0.7);
+
+  &--live {
+    background: var(--uj-green);
+  }
+}
+
+.uj-active {
+  font-size: 12px;
+  color: var(--uj-green);
+}
+
+// error heat cell
+.uj-errcell {
+
+  &__total {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  &__sub {
+    font-size: 11px;
+    opacity: 0.7;
+  }
+
+  &--low {
+    background: rgba(229, 72, 77, 0.1);
+    color: var(--uj-red);
+  }
+
+  &--mid {
+    background: rgba(229, 72, 77, 0.2);
+    color: var(--uj-red);
+  }
+
+  &--high {
+    background: rgba(229, 72, 77, 0.35);
+    color: var(--uj-red);
+  }
+
+  &--none {
+    opacity: 0.55;
+  }
+}
+
+// ---- Pager ---------------------------------------------------------------
+.uj-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 14px;
+  font-size: 12px;
+  border-top: 1px solid var(--uj-line);
+}
+
+.uj-btn {
+  margin-left: 8px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--uj-line);
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--uj-hover);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.uj-message {
+  padding: 24px;
+  opacity: 0.8;
+
+  &--error {
+    color: var(--uj-red);
+  }
+}
+
+// ---- app picker ---------------------------------------------------------------------
+.uj-picker {
+  max-width: 900px;
+  margin: 48px auto;
+
+  &__title { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
+  &__sub { margin-bottom: 24px; font-size: 13px; opacity: 0.7; }
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 14px;
+  }
+}
+
+.uj-appcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px 18px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--uj-line);
+  border-radius: 6px;
+  box-shadow: none;
+  height: auto;
+  cursor: pointer;
+
+  &:hover { background: var(--uj-hover); border-color: var(--uj-blue); }
+
+  &__name { font-size: 15px; font-weight: 600; }
+  &__meta { font-size: 12px; opacity: 0.65; }
+  &__tag {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    padding: 0 8px;
+    font-size: 11px;
+    color: var(--uj-blue);
+    border: 1px solid var(--uj-blue);
+    border-radius: 10px;
+  }
+}
+
+// keyboard users: make the focused element obvious
+[tabindex='0']:focus-visible {
+  outline: 2px solid #1d8bf0;
+  outline-offset: 1px;
+}
+
+.uj-banner {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  border: 1px solid #f0a020;
+  border-radius: 4px;
+  background: rgba(240, 160, 32, 0.1);
+}
+
+// account switcher: "Account  [Production] [Non-production]"
+.uj-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+
+  &__label { font-size: 12px; font-weight: 600; opacity: 0.7; margin-right: 4px; }
+}
+
+.uj-seg {
+  padding: 6px 14px;
+  font-size: 13px;
+  font-family: inherit;
+  line-height: 1.4;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--uj-line);
+  border-radius: 16px;
+  box-shadow: none;
+  height: auto;
+  min-height: 0;
+  cursor: pointer;
+
+  &:hover { background: var(--uj-hover); }
+  &--on { color: #fff; background: var(--uj-blue); border-color: var(--uj-blue); font-weight: 600; }
+  &--on:hover { background: var(--uj-blue); }
+}

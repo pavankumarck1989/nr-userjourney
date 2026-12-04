@@ -1,0 +1,7 @@
+{
+  "schemaType": "LAUNCHER",
+  "id": "launcher",
+  "displayName": "User Journey",
+  "description": "Telemetry-based user journeys for browser applications",
+  "rootNerdletId": "a93327bc-74da-4825-80a7-e80047e3a810.home"
+}
