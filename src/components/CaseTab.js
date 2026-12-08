@@ -32,7 +32,10 @@ class CaseTab extends React.Component {
   }
 
   componentDidUpdate(prev) {
-    if (JSON.stringify(prev.timeRange) !== JSON.stringify(this.props.timeRange)) {
+    if (
+      JSON.stringify(prev.timeRange) !== JSON.stringify(this.props.timeRange) ||
+      prev.pinnedCase !== this.props.pinnedCase
+    ) {
       this.setState({ rows: null, sessionInfo: null });
       this.load();
     }
@@ -43,11 +46,11 @@ class CaseTab extends React.Component {
   }
 
   async load() {
-    const { app, session, window, timeRange } = this.props;
+    const { app, session, window, timeRange, pinnedCase } = this.props;
     this.gen = (this.gen || 0) + 1;
     const gen = this.gen;
     try {
-      const res = await fetchCaseEvents({ app, session, window, timeRange });
+      const res = await fetchCaseEvents({ app, session, window, timeRange, caseGUID: pinnedCase || undefined });
       if (this.gone || gen !== this.gen) return;
       this.setState({
         sessionInfo: null,

@@ -1,13 +1,9 @@
 import React from 'react';
 import { formatDuration, formatStart } from '../lib/format';
 import StatTile from './StatTile';
+import { roleKind } from '../lib/roles';
 
-function roleClass(role) {
-  if (role === 'UPXAgent') return 'sd-chip--agent';
-  if (role === 'UPXClient') return 'sd-chip--client';
-  if (role === 'UPXSupportStaff') return 'sd-chip--staff';
-  return '';
-}
+const roleClass = (role) => (roleKind(role) ? `sd-chip--${roleKind(role)}` : '');
 
 function SessionHeader({ meta, journey, session, account, byPageLoads }) {
   const place = [meta.city, meta.country].filter(Boolean).join(', ');

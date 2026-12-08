@@ -23,6 +23,7 @@ import {
 } from '../../src/lib/config';
 import { esc, sinceClause } from '../../src/lib/nrql';
 import { clickable } from '../../src/lib/a11y';
+import { roleKind } from '../../src/lib/roles';
 
 const PAGE_SIZE = 25;
 // New Relic returns at most about this many rows for one grouped (FACET) query.
@@ -78,10 +79,10 @@ const COLUMNS = [
   { key: 'caseId', label: 'Case', width: '11%' },
   { key: 'durationMs', label: 'Duration', width: '11%' },
   { key: 'startedAt', label: 'Started at', width: '11%' },
-  { key: 'screens', label: 'Screens', width: '6%', align: 'right', hint: 'Screens the app reports (navigationLog); for apps that report none, page loads and route changes' },
+  { key: 'screens', label: 'Screens', width: '6%', align: 'right', hint: 'Screens the app reports (navigationLog or screen arrivals, whichever is higher); for apps that report none, page loads and route changes' },
   { key: 'device', label: 'Device', width: '8%' },
   { key: 'browser', label: 'Browser / OS', width: '10%' },
-  { key: 'errors', label: 'Errors', width: '14%' },
+  { key: 'realErrors', label: 'Errors', width: '14%', hint: 'Real errors (the ones that can be diagnosed). Masked cross-origin "Script error." entries are listed under them and do not colour the row.' },
 ];
 
 const DEVICE_ICON = { Desktop: '🖥', Mobile: '📱', Tablet: '📱' };
@@ -96,17 +97,14 @@ function Kpi({ label, value, sub, tone }) {
   );
 }
 
-function roleClass(role) {
-  if (role === 'UPXAgent') return 'uj-chip--agent';
-  if (role === 'UPXClient') return 'uj-chip--client';
-  if (role === 'UPXSupportStaff') return 'uj-chip--staff';
-  return '';
-}
+const roleClass = (role) => (roleKind(role) ? `uj-chip--${roleKind(role)}` : '');
 
-function errorLevel(n) {
-  if (n >= 100) return 'high';
-  if (n >= 10) return 'mid';
-  if (n > 0) return 'low';
+// Colour by REAL errors only: masked cross-origin errors cannot be diagnosed, so a session with
+// thousands of them and no real error should not look as alarming as one with real errors.
+function errorLevel(real) {
+  if (real >= 20) return 'high';
+  if (real >= 5) return 'mid';
+  if (real > 0) return 'low';
   return 'none';
 }
 
@@ -538,7 +536,7 @@ class HomeNerdlet extends React.Component {
 
   renderRow(item, now) {
     const active = now - item.endedAt < ACTIVE_WINDOW_MS;
-    const level = errorLevel(item.errors);
+    const level = errorLevel(item.realErrors);
     const masked = item.errors - item.realErrors;
     return (
       <tr
@@ -552,15 +550,25 @@ class HomeNerdlet extends React.Component {
           <div className="uj-user">{item.userId}</div>
         </td>
         <td>
-          <span className={`uj-chip ${roleClass(item.userRole)}`}>
-            {item.userRole}
-          </span>
+          {item.userRole ? (
+            <span
+              className={`uj-chip ${roleClass(item.userRole)}`}
+              title={item.roleFromOtherSession ? 'This session sent no user type; taken from another session by the same user' : undefined}
+            >
+              {item.userRole}
+              {item.roleFromOtherSession ? '*' : ''}
+            </span>
+          ) : (
+            <span className="uj-muted" title="This session sent no user type on any event">—</span>
+          )}
         </td>
         <td>
           {item.caseId ? (
             <span className="uj-case">{item.caseId}</span>
+          ) : item.caseState === 'pending' ? (
+            <span className="uj-muted" title="This session worked on a case that had no case number yet">no number yet</span>
           ) : (
-            <span className="uj-muted">—</span>
+            <span className="uj-muted" title="No case on any event of this session">—</span>
           )}
         </td>
         <td>
@@ -588,12 +596,11 @@ class HomeNerdlet extends React.Component {
           <div className="uj-muted uj-small">{item.os}</div>
         </td>
         <td className={`uj-errcell uj-errcell--${level}`}>
-          <div className="uj-errcell__total">{item.errors.toLocaleString()}</div>
-          {item.errors > 0 && (
-            <div className="uj-errcell__sub">
-              {item.realErrors} real · {masked} masked
-            </div>
-          )}
+          <div className="uj-errcell__total">{item.realErrors.toLocaleString()}</div>
+          <div className="uj-errcell__sub">
+            {item.realErrors === 1 ? 'real error' : 'real errors'}
+            {masked > 0 ? ` · ${masked.toLocaleString()} masked` : ''}
+          </div>
         </td>
       </tr>
     );

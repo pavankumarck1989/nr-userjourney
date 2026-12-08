@@ -1,7 +1,7 @@
 {
   "schemaType": "LAUNCHER",
   "id": "launcher",
-  "displayName": "User Journey",
+  "displayName": "UPX User Journey",
   "description": "Telemetry-based user journeys for browser applications",
-  "rootNerdletId": "a93327bc-74da-4825-80a7-e80047e3a810.home"
+  "rootNerdletId": "61397293-c316-4ed1-b61d-592b0ecec917.home"
 }

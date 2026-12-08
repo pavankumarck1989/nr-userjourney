@@ -25,9 +25,11 @@ export async function fetchSessions({ app, timeRange, userRole, userId }) {
       latest(userAgentName) AS browser,
       latest(userAgentOS) AS os,
       latest(caseId) AS caseId,
+      latest(caseGUID) AS caseGUID,
       filter(count(*), WHERE eventType() = 'JavaScriptError') AS errors,
       filter(count(*), WHERE eventType() = 'JavaScriptError' AND errorMessage != '${esc(MASKED_ERROR_MESSAGE)}') AS realErrors,
       filter(count(*), WHERE actionName = 'navigationLog') AS navs,
+      filter(count(*), WHERE actionName = 'upxScreenArrival') AS arrivals,
       filter(count(*), WHERE eventType() = 'BrowserInteraction') AS interactions
     FROM ${SESSION_EVENT_TYPES.join(', ')}
     WHERE ${where.join(' AND ')}
@@ -37,22 +39,87 @@ export async function fetchSessions({ app, timeRange, userRole, userId }) {
   `;
 
   const rows = await runIn(app, nrql);
-  return rows.map((r) => ({
+  const sessions = rows.map((r) => ({
     session: r.session,
     startedAt: r.startedAt,
     endedAt: r.endedAt,
     durationMs: Math.max(0, (r.endedAt || 0) - (r.startedAt || 0)),
     userId: r.userId || '—',
-    userRole: r.userRole || '—',
+    userRole: r.userRole || '',
+    roleFromOtherSession: false,
     device: r.device || '',
     browser: r.browser || '',
     os: r.os || '',
     caseId: r.caseId || '',
+    caseGUID: r.caseGUID || '',
+    // 'known' = a case number; 'pending' = on a case that has no number yet; 'none' = no case at all
+    caseState: 'none',
     errors: r.errors || 0,
     realErrors: r.realErrors || 0,
     // screens: navigationLog events when the app sends them, otherwise page loads and route changes
-    navs: r.navs || r.interactions || 0,
+    navs: Math.max(r.navs || 0, r.arrivals || 0) || r.interactions || 0,
   }));
+  fillUserTypes(sessions);
+  await fillCaseNumbers(app, sessions);
+  return sessions;
+}
+
+/**
+ * Some sessions carry no user type on any event. When the same user has a type in another session
+ * listed here, use it (marked, so the page can say where it came from); otherwise leave it empty.
+ */
+function fillUserTypes(sessions) {
+  const roleOf = {};
+  sessions.forEach((s) => {
+    if (s.userRole && s.userId !== '—') roleOf[s.userId] = s.userRole;
+  });
+  sessions.forEach((s) => {
+    if (!s.userRole && roleOf[s.userId]) {
+      s.userRole = roleOf[s.userId];
+      s.roleFromOtherSession = true;
+    }
+  });
+}
+
+const CASE_LOOKBACK = '30 days ago';
+const GUID_CHUNK = 100;
+
+/**
+ * Client sessions (and early agent events) often carry the case's caseGUID but not its number. Look
+ * the number up from any event with the same caseGUID. A temporary id, or a GUID that never got a
+ * number, is marked 'pending' instead of leaving the cell looking like there is no case.
+ */
+async function fillCaseNumbers(app, sessions) {
+  sessions.forEach((s) => {
+    s.caseState = s.caseId ? 'known' : s.caseGUID ? 'pending' : 'none';
+  });
+  const guids = [
+    ...new Set(sessions.filter((s) => !s.caseId && s.caseGUID && !/^TEMPID/i.test(s.caseGUID)).map((s) => s.caseGUID)),
+  ];
+  if (!guids.length) return;
+  const found = {};
+  try {
+    for (let i = 0; i < guids.length; i += GUID_CHUNK) {
+      const chunk = guids.slice(i, i + GUID_CHUNK).map((g) => `'${esc(g)}'`).join(', ');
+      // eslint-disable-next-line no-await-in-loop
+      const rows = await runIn(app, `
+        SELECT latest(caseId) AS caseId FROM PageAction
+        WHERE caseGUID IN (${chunk}) AND caseId IS NOT NULL AND caseId != ''
+        FACET caseGUID LIMIT MAX SINCE ${CASE_LOOKBACK}`);
+      rows.forEach((r) => {
+        const g = Array.isArray(r.facet) ? r.facet[0] : r.caseGUID || r.facet;
+        if (g && r.caseId) found[g] = r.caseId;
+      });
+    }
+  } catch (e) {
+    return; // the list still works; those rows just stay marked as having no number yet
+  }
+  sessions.forEach((s) => {
+    if (!s.caseId && found[s.caseGUID]) {
+      s.caseId = found[s.caseGUID];
+      s.caseState = 'known';
+    }
+  });
 }
 
 /** Browser applications with data in the time range (with entity GUIDs), A–Z. */

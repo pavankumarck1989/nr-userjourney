@@ -153,7 +153,7 @@ export default function CaseSummary({ findings, a, baseline, session, onJumpTs, 
           75% of loads, red = slower than 95%.
         </div>
       </details>
-      <div className="sd-tablewrap sd-tablewrap--full">
+      <div className="sd-tablewrap sd-tablewrap--screens">
         <table className="sd-table">
           <thead>
             <tr>
@@ -188,7 +188,13 @@ export default function CaseSummary({ findings, a, baseline, session, onJumpTs, 
                 >
                   <td>{n}</td>
                   <td>{nameOf(s.screen)}</td>
-                  <td className="sd-right">{s.visits}</td>
+                  <td className="sd-right">
+                    {s.visits || s.seen || (
+                      <span className="sd-muted" title="Only requests from this screen were logged; the app logged no visit to it">
+                        —
+                      </span>
+                    )}
+                  </td>
                   <td className={`sd-right sd-load--${toneVs(avg, base)}`}>{formatLoad(avg)}</td>
                   <td className={`sd-right sd-load--${toneVs(s.visits ? s.maxMs : null, base)}`}>
                     {s.visits ? formatLoad(s.maxMs) : '—'}

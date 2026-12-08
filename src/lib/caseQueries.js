@@ -76,17 +76,24 @@ function rangeBounds(timeRange) {
  * All navigationLog rows are returned; `whyFiltered` marks the ones that are
  * not clean, validly-timed screen transitions.
  */
-export async function fetchCaseEvents({ app, session, window, timeRange }) {
+export async function fetchCaseEvents({ app, session, window, timeRange, caseGUID: pinnedGUID }) {
   const guid = app && app.guid ? esc(app.guid) : '';
   const entity = guid ? `AND entityGuid = '${guid}'` : '';
   const sessionWindow = `SINCE ${Math.floor(window.fromMs / 1000)} UNTIL ${Math.ceil(window.toMs / 1000)}`;
 
-  const caseRows = await runIn(app, `
+  // `pinnedGUID` is the case picked in the session's case filter; without one, the session's latest case.
+  const caseRows = await runIn(app, pinnedGUID
+    ? `
+    SELECT latest(caseGUID) AS caseGUID, latest(caseId) AS caseId
+    FROM PageAction
+    WHERE caseGUID = '${esc(pinnedGUID)}' AND caseId IS NOT NULL AND caseId != '' ${entity}
+    ${sessionWindow}`
+    : `
     SELECT latest(caseGUID) AS caseGUID, latest(caseId) AS caseId
     FROM PageAction
     WHERE session = '${esc(session)}' AND caseGUID IS NOT NULL AND caseGUID != '' ${entity}
     ${sessionWindow}`);
-  const caseGUID = (caseRows[0] && caseRows[0].caseGUID) || '';
+  const caseGUID = pinnedGUID || (caseRows[0] && caseRows[0].caseGUID) || '';
   const caseId = (caseRows[0] && caseRows[0].caseId) || '';
 
   const scope = caseGUID
@@ -201,4 +208,39 @@ export async function fetchCaseSessions({ app, sessions, fromMs, toMs }) {
     if (id) out[id] = { startedAt: r.startedAt, endedAt: r.endedAt, userId: r.userId || '', userRole: r.userRole || '', realErrors: r.realErrors || 0, maskedErrors: r.maskedErrors || 0 };
   });
   return out;
+}
+
+/**
+ * Every case this session touched, from the session's own events: [{ caseId, caseGUID, events, first, last,
+ * temp }]. A session often works on several cases in a row, or on a temporary ID before the real case
+ * number exists (caseGUID starting with TEMPID), so the Case view can say what it is not showing.
+ */
+export async function fetchSessionCases({ app, session, window }) {
+  const rows = await runIn(app, `
+    SELECT count(*) AS events, min(timestamp) AS first, max(timestamp) AS last
+    FROM PageAction
+    WHERE appName = '${esc(app.name)}' AND session = '${esc(session)}' AND caseGUID IS NOT NULL AND caseGUID != ''
+    FACET caseGUID, caseId LIMIT 50
+    SINCE ${Math.floor(window.fromMs / 1000)} UNTIL ${Math.ceil(window.toMs / 1000)}`);
+  // The same case can come back more than once: its first events are logged with the caseGUID but
+  // before the case number is known (an empty caseId). Merge by caseGUID so a case is listed once.
+  const byGuid = {};
+  rows.forEach((r) => {
+    const f = Array.isArray(r.facet) ? r.facet : [r.caseGUID, r.caseId];
+    const caseGUID = f[0] || '';
+    if (!caseGUID) return;
+    const c = (byGuid[caseGUID] = byGuid[caseGUID] || {
+      caseGUID,
+      caseId: '',
+      events: 0,
+      first: Infinity,
+      last: 0,
+      temp: /^TEMPID/i.test(caseGUID),
+    });
+    c.caseId = c.caseId || f[1] || '';
+    c.events += r.events || 0;
+    c.first = Math.min(c.first, r.first);
+    c.last = Math.max(c.last, r.last);
+  });
+  return Object.values(byGuid).sort((a, b) => a.first - b.first);
 }

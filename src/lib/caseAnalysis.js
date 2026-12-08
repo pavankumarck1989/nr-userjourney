@@ -1,6 +1,7 @@
 import { formatDuration, formatLoad } from './format';
 import { humanize, isFailedAjax } from './journey';
 import { whyFiltered } from './caseQueries';
+import { makeLoggedCheck } from './arrivals';
 import { ACCOUNT_LIST, accountName } from './config';
 
 const ms = (v) => (v == null || v === '' ? null : Number(v));
@@ -19,6 +20,9 @@ export function aggregate(rows, session) {
   const transitions = [];
   const arrivals = []; // every screen arrival, valid transition or not (a new session starts with no previous screen)
   const t = { requests: 0, failed: 0, docusign: 0, docusignErrors: 0 };
+  // a upxScreenArrival adds a screen only when no navigationLog covers it (see arrivals.js)
+  const hasNavLog = makeLoggedCheck(rows.filter((r) => r.actionName === 'navigationLog'));
+  const q = { skipped: 0, untimedArrivals: 0 };
 
   const screen = (name) => {
     if (!name) return null;
@@ -33,6 +37,7 @@ export function aggregate(rows, session) {
         reqs: 0,
         reqFailed: 0,
         reqMaxMs: 0,
+        seen: 0, // arrivals known only from upxScreenArrival: no usable load time
         mineTs: null,
       };
       order.push(name);
@@ -77,6 +82,16 @@ export function aggregate(rows, session) {
         ts: r.timestamp,
         session: r.session,
       });
+    } else if (r.actionName === 'navigationLogSkipped') {
+      q.skipped += 1;
+    } else if (r.actionName === 'upxScreenArrival') {
+      if (r.currentScreen && r.timestamp && !hasNavLog(r)) {
+        arrivals.push({ ts: r.timestamp, session: r.session, screen: r.currentScreen, tab: '' });
+        const s = screen(r.currentScreen);
+        s.seen += 1;
+        if (r.session === session && s.mineTs == null) s.mineTs = r.timestamp;
+        q.untimedArrivals += 1;
+      }
     } else if (r.actionName === 'screenViewCompleted') {
       const s = screen(r.currentScreen);
       const d = ms(r.screenDurationMs);
@@ -120,6 +135,7 @@ export function aggregate(rows, session) {
     totalMs: total,
     avgMs: transitions.length ? total / transitions.length : null,
     ...t,
+    ...q,
   };
 }
 
@@ -223,7 +239,7 @@ function slowFindings(transitions, baseline) {
 export function sessionFindings({ journey, baseline, session }) {
   if (!journey) return [];
   const out = [];
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const plural = (n, word, many) => `${n} ${n === 1 ? word : many || `${word}s`}`;
 
   // real screen changes only (not tab changes), as in the baseline
   const transitions = journey.visits
@@ -252,15 +268,15 @@ export function sessionFindings({ journey, baseline, session }) {
   [
     ['rageClicks', 'rageClick', 'rage click', 'The user clicked repeatedly, which usually means something did not respond.'],
     ['deadClicks', 'deadClick', 'dead click', 'Clicks that did nothing.'],
-    ['errorClicks', 'errorClick', 'click that led to an error', 'A click followed by a JavaScript error.'],
-  ].forEach(([count, flag, label, why]) => {
+    ['errorClicks', 'errorClick', 'click that led to an error', 'A click followed by a JavaScript error.', 'clicks that led to errors'],
+  ].forEach(([count, flag, label, why, many]) => {
     if (journey[count] > 0) {
       const same = journey.actions.filter((x) => x[flag]); // Next steps to the next click of this kind
       const act = same[0];
       out.push(
         finding(
           'warn',
-          plural(journey[count], label),
+          plural(journey[count], label, many),
           why,
           act ? act.timestamp : null,
           session,
@@ -357,6 +373,18 @@ export function caseFindings({ a, baseline, session }) {
       finding('bad', `${a.docusignErrors} DocuSign integration error${a.docusignErrors === 1 ? '' : 's'}`, 'See the docusign* rows in All events.', null, null, 99)
     );
   }
+  if (a.skipped > 0 || a.untimedArrivals > 0) {
+    out.push(
+      finding(
+        'warn',
+        `Screen timing is incomplete for this case${a.skipped ? `: ${a.skipped} screen log${a.skipped === 1 ? ' was' : 's were'} skipped` : ''}`,
+        `${a.skipped ? 'The app skipped navigationLog events (usually missingDestinationMetadata), so those screens have no load time. ' : ''}${a.untimedArrivals ? `${a.untimedArrivals} screen arrival${a.untimedArrivals === 1 ? ' is' : 's are'} shown from upxScreenArrival events without a load time. ` : ''}Load times and slow-screen checks only cover screens that logged valid timing, so "nothing unusual" here is not a clean bill of health.`,
+        null,
+        null,
+        0
+      )
+    );
+  }
   const stall = findStall(a.path || []);
   if (stall) {
     out.push(
@@ -388,7 +416,7 @@ export function caseFindings({ a, baseline, session }) {
 const LABEL = { bad: 'HIGH', warn: 'MEDIUM', info: 'NOTE' };
 
 /** Plain-text hand-off for a ticket or chat message. */
-export function summaryText({ app, caseId, caseGUID, session, meta, journey, a, findings, url }) {
+export function summaryText({ app, caseId, caseGUID, session, meta, journey, a, findings, url, casesShown }) {
   const caseNo = caseId || (meta && meta.caseId) || '';
   const guid = caseGUID || (meta && meta.caseGUID) || '';
   const fmt = (ts) => (ts ? new Date(ts).toLocaleString() : '—');
@@ -398,6 +426,9 @@ export function summaryText({ app, caseId, caseGUID, session, meta, journey, a, 
     lines.push(`Account: ${accountName(app.accountId)} (${app.accountId})`);
   }
   lines.push(`Case: ${caseNo || '—'}${guid ? ` (${guid})` : ''}`);
+  if (casesShown && casesShown.length) {
+    lines.push(`Only these cases of the session are covered below: ${casesShown.join(', ')}`);
+  }
   lines.push(
     `Session: ${session} · User: ${(meta && meta.userId) || '—'}${meta && meta.userRole ? ` (${meta.userRole})` : ''}`
   );

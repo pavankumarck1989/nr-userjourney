@@ -4,7 +4,7 @@ import { NerdletStateContext, Spinner } from 'nr1';
 import { isAccountId, isAppName, isEntityGuid, isSessionId, toEpochMs } from '../../src/lib/validate';
 import { ACCOUNT_LIST, accountName } from '../../src/lib/config';
 import { fetchSessionDetail } from '../../src/lib/sessionQueries';
-import { fetchBaseline } from '../../src/lib/caseQueries';
+import { fetchBaseline, fetchSessionCases } from '../../src/lib/caseQueries';
 import { sessionFindings, summaryText } from '../../src/lib/caseAnalysis';
 import { buildJourney, selectionTime } from '../../src/lib/journey';
 import { revealSelected } from '../../src/lib/reveal';
@@ -15,11 +15,14 @@ import Scrubber from '../../src/components/Scrubber';
 import DetailTabs from '../../src/components/DetailTabs';
 import DetailPanel from '../../src/components/DetailPanel';
 import Findings from '../../src/components/Findings';
+import CaseFilter from '../../src/components/CaseFilter';
 
 const TICK_MS = 100;
 
 // What the steps were built from, when the application sends no navigationLog events
 const STEP_SOURCE_NOTE = {
+  screenArrival:
+    'This application does not send navigationLog events, so each step here is a screen arrival (upxScreenArrival) recorded for the session.',
   browserInteraction:
     'This application does not send navigationLog events, so each step here is a page load or route change recorded by the browser agent. Screen names come from the page URL.',
   pageView:
@@ -43,6 +46,10 @@ class SessionDetail extends React.Component {
     playing: false,
     speed: 4,
     selected: null,
+    caseOptions: [], // every case this session worked on
+    selectedCases: [], // the ones ticked in the case filter; none means the whole session
+    reloading: false,
+    caseError: '',
   };
 
   timer = null;
@@ -113,10 +120,53 @@ class SessionDetail extends React.Component {
       const journey = buildJourney(data);
       const findings = sessionFindings({ journey, baseline, session });
       this.setState({ data, journey, baseline, findings, loading: false });
+      this.loadCaseOptions(data.window);
     } catch (e) {
       if (!this.unmounted) this.setState({ error: e.message, loading: false });
     }
   }
+
+  /** The cases this session worked on, for the case filter; not essential, so a failure just hides it. */
+  async loadCaseOptions(window) {
+    try {
+      const caseOptions = await fetchSessionCases({ app: this.app(), session: this.props.session, window });
+      if (!this.unmounted) this.setState({ caseOptions });
+    } catch (e) {
+      // the page works without the filter
+    }
+  }
+
+  /** Reload the whole page (journey, findings, tabs) for the ticked cases; none ticked means the whole session. */
+  selectCases = async (selectedCases) => {
+    const { session, startedAt, endedAt } = this.props;
+    this.caseGen = (this.caseGen || 0) + 1;
+    const gen = this.caseGen;
+    this.stop();
+    const previous = this.state.selectedCases;
+    this.setState({ selectedCases, reloading: true, playing: false, caseError: '' });
+    try {
+      const data = await fetchSessionDetail({
+        app: this.app(),
+        session,
+        startedAt: toEpochMs(startedAt),
+        endedAt: toEpochMs(endedAt),
+        caseGUIDs: selectedCases,
+      });
+      if (this.unmounted || gen !== this.caseGen) return;
+      const journey = buildJourney(data);
+      const findings = sessionFindings({ journey, baseline: this.state.baseline, session });
+      this.setState({ data, journey, findings, pos: 0, selected: null, focusTab: null, reloading: false });
+    } catch (e) {
+      // keep the page as it was and undo the tick, instead of replacing everything with an error
+      if (!this.unmounted && gen === this.caseGen) {
+        this.setState({
+          selectedCases: previous,
+          reloading: false,
+          caseError: `Could not load the selected case${selectedCases.length === 1 ? '' : 's'}: ${e.message}`,
+        });
+      }
+    }
+  };
 
   // ---- playback -------------------------------------------------------
   stop() {
@@ -208,9 +258,11 @@ class SessionDetail extends React.Component {
 
   /** Plain-text hand-off for a ticket: who, when, and what stands out. */
   summary = () => {
-    const { data, journey, findings } = this.state;
+    const { data, journey, findings, caseOptions, selectedCases } = this.state;
+    const shown = caseOptions.filter((c) => selectedCases.includes(c.caseGUID));
     return summaryText({
       app: this.app(),
+      casesShown: shown.length ? shown.map((c) => c.caseId || c.caseGUID) : null,
       session: this.props.session,
       meta: data.meta,
       journey,
@@ -277,7 +329,7 @@ class SessionDetail extends React.Component {
             onJump={this.jumpToVisit}
             journey={journey}
             pos={pos}
-            stepsAreLoads={this.state.data.navSource !== 'navigationLog'}
+            stepsAreLoads={!['navigationLog', 'screenArrival'].includes(this.state.data.navSource)}
           />
         </div>
       </>
@@ -303,6 +355,14 @@ class SessionDetail extends React.Component {
               account={ACCOUNT_LIST.length > 1 ? accountName(this.app().accountId) : null}
               byPageLoads={data.navSource === 'browserInteraction' || data.navSource === 'pageView'}
             />
+            <CaseFilter
+              cases={this.state.caseOptions}
+              selected={this.state.selectedCases}
+              onChange={this.selectCases}
+              busy={this.state.reloading}
+            />
+            {this.state.caseError && <div className="sd-banner sd-bad">{this.state.caseError}</div>}
+            <div className={this.state.reloading ? 'sd-reloading' : undefined}>
             {truncated && (
               <div className="sd-banner">
                 This session has more than 2,000 events of one type; only the
@@ -332,7 +392,9 @@ class SessionDetail extends React.Component {
               window={data.window}
               traceIds={data.meta.traceIds}
               caseScope={this.props.caseScope === 'session' ? 'session' : 'case'}
+              pinnedCase={this.state.selectedCases[0] || ''}
             />
+            </div>
           </div>
           {selected && (
             <DetailPanel

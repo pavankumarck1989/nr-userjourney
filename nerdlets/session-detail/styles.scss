@@ -88,7 +88,7 @@
   margin-bottom: 16px;
 
   &__user { font-size: 20px; font-weight: 600; }
-  &__line { margin-top: 4px; font-size: 13px; }
+  &__line { margin-top: 4px; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 }
 
 .sd-stats {
@@ -282,6 +282,8 @@
 }
 
 .sd-speed { display: inline-flex; gap: 4px; margin-left: 8px; }
+// a long row of event-type buttons wraps instead of running off the page
+.sd-filterbar .sd-speed { flex-wrap: wrap; margin-left: 0; max-width: 100%; }
 
 .sd-legend {
   margin-left: 12px;
@@ -428,8 +430,8 @@
   border: 1px solid var(--sd-line);
   border-radius: 4px;
 }
-// the screen table lists every screen of the case; the page scrolls instead of the table
-.sd-tablewrap--full { max-height: none; overflow-x: auto; overflow-y: visible; }
+// the screen table lists every screen of the case and scrolls inside its own box
+.sd-tablewrap--screens { max-height: 440px; }
 
 .sd-help {
   margin-bottom: 8px;
@@ -1365,3 +1367,17 @@
   &.sd-row--selected > td { background: rgba(29, 139, 240, 0.24); }
   &.sd-row--selected > td:first-child { box-shadow: inset 4px 0 0 var(--sd-blue); }
 }
+
+// ---- case filter (which cases of the session the page shows) -------------------
+.sd-casefilter {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--sd-line);
+  border-radius: 6px;
+  font-size: 12px;
+
+  &__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+  &__title { font-weight: 600; }
+  .sd-check { margin: 0; }
+}
+.sd-reloading { opacity: 0.5; pointer-events: none; transition: opacity 0.15s; }
