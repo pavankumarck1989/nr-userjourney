@@ -396,3 +396,55 @@
   &--on { color: #fff; background: var(--uj-blue); border-color: var(--uj-blue); font-weight: 600; }
   &--on:hover { background: var(--uj-blue); }
 }
+
+// ---- Case billboard (executive view) ---------------------------------------
+.uj-billboard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+
+  &__tile {
+    padding: 20px 24px;
+    border: 1px solid var(--uj-line);
+    border-left-width: 6px;
+    border-radius: 8px;
+    text-align: center;
+
+    &--good {
+      border-left-color: var(--uj-green);
+
+      .uj-billboard__value {
+        color: var(--uj-green);
+      }
+    }
+
+    &--bad {
+      border-left-color: var(--uj-red);
+
+      .uj-billboard__value {
+        color: var(--uj-red);
+      }
+    }
+  }
+
+  &__label {
+    font-size: 14px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.75;
+  }
+
+  &__value {
+    font-size: 56px;
+    font-weight: 700;
+    line-height: 1.15;
+    margin: 6px 0;
+  }
+
+  &__sub {
+    font-size: 13px;
+    opacity: 0.7;
+  }
+}

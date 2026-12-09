@@ -65,6 +65,38 @@ export async function fetchSessions({ app, timeRange, userRole, userId }) {
 }
 
 /**
+ * One row per case (caseGUID) in the time range: when it started and ended, its real errors, and
+ * whether it was completed. A case counts as completed once it has a `signatureCompleted` event
+ * (the user signed the application). Temporary cases (caseGUID starting with TEMPID, logged before
+ * a case number exists) are left out, so each real case is counted once.
+ */
+export async function fetchCases({ app, timeRange, userRole, userId }) {
+  const where = [`appName = '${esc(app.name)}'`, "caseGUID IS NOT NULL AND caseGUID != '' AND caseGUID NOT LIKE 'TEMPID%'"];
+  if (userRole && userRole !== 'ALL') where.push(`userRole = '${esc(userRole)}'`);
+  if (userId) where.push(`\`enduser.id\` LIKE '%${esc(String(userId).slice(0, 100))}%'`);
+
+  const rows = await runIn(app, `
+    SELECT
+      min(timestamp) AS startedAt,
+      max(timestamp) AS endedAt,
+      filter(min(timestamp), WHERE actionName = 'signatureCompleted') AS signedAt,
+      filter(count(*), WHERE eventType() = 'JavaScriptError' AND errorMessage != '${esc(MASKED_ERROR_MESSAGE)}') AS realErrors
+    FROM ${SESSION_EVENT_TYPES.join(', ')}
+    WHERE ${where.join(' AND ')}
+    FACET caseGUID
+    LIMIT MAX
+    ${sinceClause(timeRange)}
+  `);
+  return rows.map((r) => ({
+    startedAt: r.startedAt,
+    endedAt: r.endedAt,
+    signedAt: r.signedAt || null,
+    completed: Boolean(r.signedAt),
+    realErrors: r.realErrors || 0,
+  }));
+}
+
+/**
  * Some sessions carry no user type on any event. When the same user has a type in another session
  * listed here, use it (marked, so the page can say where it came from); otherwise leave it empty.
  */

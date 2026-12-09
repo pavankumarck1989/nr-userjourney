@@ -11,7 +11,7 @@ import {
   BarChart,
 } from 'nr1';
 
-import { fetchApps, fetchHasNavLog, fetchRoles, fetchSessions } from '../../src/lib/queries';
+import { fetchApps, fetchCases, fetchHasNavLog, fetchRoles, fetchSessions } from '../../src/lib/queries';
 import { formatDuration, formatStart, median } from '../../src/lib/format';
 import {
   ACCOUNT_LIST,
@@ -97,6 +97,16 @@ function Kpi({ label, value, sub, tone }) {
   );
 }
 
+function Billboard({ label, value, sub, tone }) {
+  return (
+    <div className={`uj-billboard__tile ${tone ? `uj-billboard__tile--${tone}` : ''}`}>
+      <div className="uj-billboard__label">{label}</div>
+      <div className="uj-billboard__value">{value}</div>
+      {sub && <div className="uj-billboard__sub">{sub}</div>}
+    </div>
+  );
+}
+
 const roleClass = (role) => (roleKind(role) ? `uj-chip--${roleKind(role)}` : '');
 
 // Colour by REAL errors only: masked cross-origin errors cannot be diagnosed, so a session with
@@ -131,6 +141,8 @@ class HomeNerdlet extends React.Component {
     lastUsed: null,
     roles: [],
     sessions: [],
+    cases: [],
+    casesFailed: false,
     userRole: 'ALL',
     userId: '',
     caseId: '',
@@ -240,6 +252,7 @@ class HomeNerdlet extends React.Component {
       app,
       roles: [],
       sessions: [],
+      cases: [],
       userRole: 'ALL',
       userId: '',
       caseId: '',
@@ -272,6 +285,7 @@ class HomeNerdlet extends React.Component {
       hasNavLog: null,
       roles: [],
       sessions: [],
+      cases: [],
       userRole: 'ALL',
       userId: '',
       caseId: '',
@@ -287,9 +301,13 @@ class HomeNerdlet extends React.Component {
     const { app, userRole, userId } = this.state;
     this.setState({ loading: true, error: null });
     try {
-      const sessions = await fetchSessions({ app, timeRange, userRole, userId });
+      // case figures are extra: if their query fails the sessions still show
+      const [sessions, cases] = await Promise.all([
+        fetchSessions({ app, timeRange, userRole, userId }),
+        fetchCases({ app, timeRange, userRole, userId }).catch(() => null),
+      ]);
       if (id === this.requestId) {
-        this.setState({ sessions, loading: false, page: 0 });
+        this.setState({ sessions, cases: cases || [], casesFailed: !cases, loading: false, page: 0 });
       }
     } catch (e) {
       if (id === this.requestId) {
@@ -346,7 +364,6 @@ class HomeNerdlet extends React.Component {
 
   renderKpis(rows) {
     const users = new Set(rows.map((r) => r.userId).filter((u) => u !== '—'));
-    const cases = new Set(rows.map((r) => r.caseId).filter(Boolean));
     const now = Date.now();
     const active = rows.filter((r) => now - r.endedAt < ACTIVE_WINDOW_MS).length;
     const withErrors = rows.filter((r) => r.errors > 0).length;
@@ -363,7 +380,6 @@ class HomeNerdlet extends React.Component {
         <Kpi label="Sessions" value={rows.length.toLocaleString()} />
         <Kpi label="Active now" value={active} tone={active ? 'good' : undefined} />
         <Kpi label="Users" value={users.size} />
-        <Kpi label="Cases" value={cases.size} />
         <Kpi
           label="Sessions with errors"
           value={withErrors}
@@ -384,6 +400,49 @@ class HomeNerdlet extends React.Component {
         <Kpi
           label="Median duration"
           value={formatDuration(median(rows.map((r) => r.durationMs)))}
+        />
+      </div>
+    );
+  }
+
+  /** Executive billboard: the four case numbers that matter, large. */
+  renderCaseKpis() {
+    const { cases, casesFailed } = this.state;
+    if (casesFailed) {
+      return <div className="uj-banner">Case figures could not be loaded.</div>;
+    }
+    if (!cases.length) return null;
+    const done = cases.filter((c) => c.completed);
+    const open = cases.length - done.length;
+    const pct = (n) => Math.round((n / cases.length) * 100);
+    const withReal = cases.filter((c) => c.realErrors > 0).length;
+    const toSign = done.map((c) => c.signedAt - c.startedAt).filter((d) => d >= 0);
+    const first = Math.min(...cases.map((c) => c.startedAt));
+    const last = Math.max(...cases.map((c) => c.endedAt));
+
+    return (
+      <div className="uj-billboard">
+        <Billboard
+          label="Cases created"
+          value={cases.length.toLocaleString()}
+          sub={`${open.toLocaleString()} in progress · ${formatStart(first)} – ${formatStart(last)}`}
+        />
+        <Billboard
+          label="Cases completed"
+          value={done.length.toLocaleString()}
+          sub={`${pct(done.length)}% signed`}
+          tone="good"
+        />
+        <Billboard
+          label="Median time to sign"
+          value={toSign.length ? formatDuration(median(toSign)) : '—'}
+          sub="case start to signature"
+        />
+        <Billboard
+          label="Cases with real errors"
+          value={withReal.toLocaleString()}
+          sub={`${pct(withReal)}% of cases`}
+          tone={withReal ? 'bad' : undefined}
         />
       </div>
     );
@@ -739,6 +798,7 @@ class HomeNerdlet extends React.Component {
             {app.name} · click a session to open its journey
           </div>
         </div>
+        {!this.state.loading && !this.state.error && this.renderCaseKpis()}
         {this.renderCharts(timeRange)}
         {this.renderFilters()}
         {this.renderBody()}

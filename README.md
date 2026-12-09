@@ -1,6 +1,6 @@
 # User Journey (New Relic Nerdpack)
 
-Version 1.0.2
+Version 1.0.4
 
 A New Relic One app that turns browser telemetry into a **screen-by-screen journey** for a user session or a whole case, and points out what looks wrong: slow screens, errors, failed requests, users going round in circles.
 
@@ -13,7 +13,7 @@ It is built only from data that is already in your New Relic account. It does no
 
 | Where | What it shows |
 |---|---|
-| **Overview** | Choose an account (only when more than one is configured, for example production and non-production) and then an application, then see headline numbers, four charts (sessions over time, real vs masked errors, top errors, slowest screens) and a session list. Filter the list by user type, user id, case id, minimum duration, or "only sessions with errors". Everything follows the New Relic time picker. |
+| **Overview** | Choose an account (only when more than one is configured, for example production and non-production) and then an application, then see a case billboard (cases created, cases completed, median time to sign, cases with real errors), session headline numbers, four charts (sessions over time, real vs masked errors, top errors, slowest screens) and a session list. Filter the list by user type, user id, case id, minimum duration, or "only sessions with errors". Everything follows the New Relic time picker. |
 | **Session page: top** | Who, when and which case, then **What stands out**: a short ranked list of things worth a look. Click one and the player pauses, goes to that moment and opens the exact error, click or request in the detail panel. **Copy summary** puts the findings and a link on the clipboard for a ticket or chat. |
 | **Case filter** | When a session worked on more than one case (an agent often opens several in a row), a box under the header lists them with their event counts and time ranges. Tick one or more and the whole page reloads for those cases: the journey, player, findings, header numbers and the User actions, Errors, AJAX and Screens tabs. Nothing ticked means the whole session. The Case view tab follows the first ticked case. The Logs tab is not tagged by case, so it always covers the whole session. A case is listed once even when its first events were logged before the case number was known. |
 | **Player** | Step through the session one screen at a time (play, speed, scrubber). Each step shows its load time and its AJAX calls, errors, user actions and logs. |
@@ -153,6 +153,7 @@ Everything clickable can also be used from the keyboard (Tab to move, Enter or S
 - **Problem clicks are colour-coded everywhere** (badges, table rows, the player scrubber, the journey views): **rage clicks purple** (repeated clicks, usually something not responding), **dead clicks grey-blue** (clicks that did nothing), **error clicks orange** (a click followed by a JavaScript error). Real JavaScript errors stay red.
 - **Masked errors** (the browser's cross-origin `Script error.`) are counted separately and shown only as a note, because they carry no detail to diagnose.
 - The journey views (Map, Lanes, Steps, Trace) colour load times on a simple scale (green under 2 s, amber under 5 s, red from 5 s) for orientation only; the findings use the per-screen comparison above.
+- The case billboard counts real cases only (temporary `TEMPID…` cases are left out). A case is completed once it has a `signatureCompleted` event; "median time to sign" is the elapsed time from the case's first event to that signature, including idle time between sessions. It follows the time picker and the user type / user id filters.
 - "Active now" on the Overview means the session's last event was within the last 5 minutes.
 
 ## Security and privacy
