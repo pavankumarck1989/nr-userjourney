@@ -1,11 +1,12 @@
 import React from 'react';
 import { formatDuration, formatStart } from '../lib/format';
 import StatTile from './StatTile';
+import CaseStatus from './CaseStatus';
 import { roleKind } from '../lib/roles';
 
 const roleClass = (role) => (roleKind(role) ? `sd-chip--${roleKind(role)}` : '');
 
-function SessionHeader({ meta, journey, session, account, byPageLoads }) {
+function SessionHeader({ meta, journey, session, account, byPageLoads, cases }) {
   const place = [meta.city, meta.country].filter(Boolean).join(', ');
   return (
     <div className="sd-header">
@@ -17,7 +18,11 @@ function SessionHeader({ meta, journey, session, account, byPageLoads }) {
               {meta.userRole}
             </span>
           )}
-          {meta.caseId && <span className="sd-case">{meta.caseId}</span>}
+          {/* several cases are listed with their numbers and state in the case table below, so not repeated here */}
+          {!(cases && cases.length > 1) && (meta.caseId || (cases && cases.length === 1 && cases[0].caseId)) && (
+            <span className="sd-chip sd-chip--case">{meta.caseId || cases[0].caseId}</span>
+          )}
+          {cases && cases.length === 1 && <CaseStatus c={cases[0]} />}
           {account && <span className="sd-chip">{account}</span>}
           <span className="sd-muted">{formatStart(journey.startedAt)}</span>
         </div>
@@ -28,9 +33,9 @@ function SessionHeader({ meta, journey, session, account, byPageLoads }) {
       </div>
       <div className="sd-stats">
         <StatTile
-          label="Duration"
-          value={formatDuration(journey.endedAt - journey.startedAt)}
-          sub={`${formatDuration(journey.activeMs)} active · ${formatDuration(journey.idleMs)} idle`}
+          label="Active time"
+          value={formatDuration(journey.activeMs)}
+          sub={`${formatDuration(journey.endedAt - journey.startedAt)} total · ${formatDuration(journey.idleMs)} idle`}
         />
         <StatTile
           label={byPageLoads ? 'Page loads' : 'Screen visits'}

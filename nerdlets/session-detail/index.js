@@ -1,4 +1,5 @@
 import React from 'react';
+import ThemeScope from '../../src/components/ThemeScope';
 import { NerdletStateContext, Spinner } from 'nr1';
 
 import { isAccountId, isAppName, isEntityGuid, isSessionId, toEpochMs } from '../../src/lib/validate';
@@ -15,6 +16,7 @@ import Scrubber from '../../src/components/Scrubber';
 import DetailTabs from '../../src/components/DetailTabs';
 import DetailPanel from '../../src/components/DetailPanel';
 import Findings from '../../src/components/Findings';
+import SessionTimeline from '../../src/components/SessionTimeline';
 import CaseFilter from '../../src/components/CaseFilter';
 
 const TICK_MS = 100;
@@ -296,6 +298,7 @@ class SessionDetail extends React.Component {
     return (
       <>
         {stepNote && <div className="sd-banner">{stepNote}</div>}
+        <SessionTimeline journey={journey} realNow={realNow} onJumpTs={this.jumpToTs} onOpen={this.openFinding} />
         <div className="sd-card" data-sd="player">
           <StageCard
             visit={visit}
@@ -354,6 +357,7 @@ class SessionDetail extends React.Component {
               session={this.props.session}
               account={ACCOUNT_LIST.length > 1 ? accountName(this.app().accountId) : null}
               byPageLoads={data.navSource === 'browserInteraction' || data.navSource === 'pageView'}
+              cases={this.state.caseOptions}
             />
             <CaseFilter
               cases={this.state.caseOptions}
@@ -420,8 +424,10 @@ class SessionDetail extends React.Component {
 
 export default function SessionDetailNerdlet() {
   return (
-    <NerdletStateContext.Consumer>
-      {(state) => <SessionDetail key={state.session} {...state} />}
-    </NerdletStateContext.Consumer>
+    <ThemeScope>
+      <NerdletStateContext.Consumer>
+        {(state) => <SessionDetail key={state.session} {...state} />}
+      </NerdletStateContext.Consumer>
+    </ThemeScope>
   );
 }

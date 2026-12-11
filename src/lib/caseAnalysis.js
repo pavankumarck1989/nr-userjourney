@@ -267,15 +267,15 @@ export function sessionFindings({ journey, baseline, session }) {
   }
   [
     ['rageClicks', 'rageClick', 'rage click', 'The user clicked repeatedly, which usually means something did not respond.'],
-    ['deadClicks', 'deadClick', 'dead click', 'Clicks that did nothing.'],
+    ['deadClicks', 'deadClick', 'dead click', 'Clicks that did nothing: the user clicked and the page did not respond.', undefined, 'bad'],
     ['errorClicks', 'errorClick', 'click that led to an error', 'A click followed by a JavaScript error.', 'clicks that led to errors'],
-  ].forEach(([count, flag, label, why, many]) => {
+  ].forEach(([count, flag, label, why, many, severity = 'warn']) => {
     if (journey[count] > 0) {
       const same = journey.actions.filter((x) => x[flag]); // Next steps to the next click of this kind
       const act = same[0];
       out.push(
         finding(
-          'warn',
+          severity,
           plural(journey[count], label, many),
           why,
           act ? act.timestamp : null,
@@ -327,7 +327,18 @@ export function sessionFindings({ journey, baseline, session }) {
   const idle = journey.visits.filter((v) => v.idle).sort((x, y) => y.realDur - x.realDur)[0];
   if (idle) {
     out.push(
-      finding('info', `Idle for ${formatDuration(idle.realDur)} on ${nameOf(idle.screen)}`, 'No activity during this gap.', idle.t, session, idle.realDur)
+      finding(
+        'info',
+        idle.screen === 'sessionStart'
+          ? `Page left open for ${formatDuration(idle.realDur)} before it was used`
+          : `Idle for ${formatDuration(idle.realDur)} on ${nameOf(idle.screen)}`,
+        idle.screen === 'sessionStart'
+          ? 'The page was loaded and then nothing happened until the user came back. Not a problem in itself.'
+          : 'No activity during this gap.',
+        idle.t,
+        session,
+        idle.realDur
+      )
     );
   }
   if (journey.maskedTotal > 0) {

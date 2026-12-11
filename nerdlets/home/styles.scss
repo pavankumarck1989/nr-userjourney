@@ -3,12 +3,48 @@
   --uj-line: rgba(128, 128, 128, 0.32);
   --uj-line-soft: rgba(128, 128, 128, 0.18);
   --uj-hover: rgba(128, 128, 128, 0.1);
-  --uj-red: #e5484d;
-  --uj-green: #2fb344;
-  --uj-blue: #1d8bf0;
-  --uj-amber: #f0a020;
+  --uj-red: #d92d34;
+  --uj-green: #1f8f36;
+  --uj-blue: #1479d4;
+  --uj-amber: #b86e00;
+  --uj-on-accent: #fff;
+  // the same colours the session page uses for bad clicks
+  --uj-dead: #64748b;
+  --uj-rage: #a855f7;
+  --uj-focus: #1479d4;
 
   padding: 16px 24px 32px;
+}
+.uj-theme { display: contents; }
+.uj-theme[data-theme='dark'] .uj-page {
+  --uj-red: #ff6b70;
+  --uj-green: #3fcf5c;
+  --uj-blue: #5aaeff;
+  --uj-amber: #f5b13d;
+  --uj-on-accent: #0b1a2e;
+  --uj-dead: #9fb0c6;
+  --uj-rage: #c58bff;
+  --uj-focus: #7cc0ff;
+  // calmer on dark: dimmer lines, softer text and fills, so errors stand out against a quiet page
+  --uj-line: rgba(255, 255, 255, 0.16);
+  --uj-line-soft: rgba(255, 255, 255, 0.09);
+  --uj-hover: rgba(255, 255, 255, 0.05);
+  color: #cfd4d8;
+
+  // like New Relic's own dark pages: filled panels with hardly any outline, light-weight big numbers
+  .uj-card,
+  .uj-kpi,
+  .uj-billboard__tile,
+  .uj-tablecard {
+    background: rgba(255, 255, 255, 0.04);
+    border-top-color: rgba(255, 255, 255, 0.06);
+    border-right-color: rgba(255, 255, 255, 0.06);
+    border-bottom-color: rgba(255, 255, 255, 0.06);
+  }
+  .uj-card:not(.uj-kpi) { border-left-color: rgba(255, 255, 255, 0.06); }
+  .uj-kpi__value, .uj-billboard__value { font-weight: 300; }
+  .uj-kpi__value { font-size: 28px; }
+  th { background: rgba(255, 255, 255, 0.04); }
 }
 
 .uj-subtitle {
@@ -86,7 +122,7 @@
   }
 
   &__sub {
-    font-size: 11px;
+    font-size: 12px;
     opacity: 0.55;
     margin-top: 2px;
   }
@@ -119,6 +155,8 @@
 
 .uj-table {
   width: 100%;
+  // never narrower than its columns need: below this the table scrolls sideways instead of cutting columns off
+  min-width: 1550px; // the widths of the columns, which are fixed so nothing in them is cut off
   border-collapse: collapse;
   table-layout: fixed;
   font-size: 13px;
@@ -167,6 +205,24 @@
   }
 }
 
+// The User ID column stays put while the rest of the table scrolls sideways. It needs a solid background, or the
+// columns passing under it would show through.
+.uj-page { --uj-solid: #ffffff; --uj-solid-head: #f1f1f1; }
+.uj-theme[data-theme='dark'] .uj-page { --uj-solid: #121619; --uj-solid-head: #1b2024; }
+.uj-page .uj-table {
+  td.uj-sticky,
+  th.uj-sticky {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--uj-solid);
+    box-shadow: 1px 0 0 var(--uj-line);
+  }
+  th.uj-sticky { background: var(--uj-solid-head); z-index: 3; }
+}
+.uj-row:hover td.uj-sticky,
+.uj-row:focus td.uj-sticky { background-image: linear-gradient(var(--uj-hover), var(--uj-hover)); }
+
 .uj-right {
   text-align: right !important;
 }
@@ -179,23 +235,19 @@
 }
 
 .uj-muted {
-  opacity: 0.6;
+  opacity: 0.7;
 }
 
 .uj-small {
   font-size: 12px;
 }
 
-.uj-case {
-  font-family: monospace;
-  font-size: 12px;
-}
 
 // role chips
 .uj-chip {
   display: inline-block;
   padding: 1px 8px;
-  font-size: 11px;
+  font-size: 12px;
   border-radius: 10px;
   border: 1px solid var(--uj-line);
 
@@ -234,38 +286,6 @@
   color: var(--uj-green);
 }
 
-// error heat cell
-.uj-errcell {
-
-  &__total {
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  &__sub {
-    font-size: 11px;
-    opacity: 0.7;
-  }
-
-  &--low {
-    background: rgba(229, 72, 77, 0.1);
-    color: var(--uj-red);
-  }
-
-  &--mid {
-    background: rgba(229, 72, 77, 0.2);
-    color: var(--uj-red);
-  }
-
-  &--high {
-    background: rgba(229, 72, 77, 0.35);
-    color: var(--uj-red);
-  }
-
-  &--none {
-    opacity: 0.55;
-  }
-}
 
 // ---- Pager ---------------------------------------------------------------
 .uj-pager {
@@ -345,7 +365,7 @@
     top: 10px;
     right: 12px;
     padding: 0 8px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--uj-blue);
     border: 1px solid var(--uj-blue);
     border-radius: 10px;
@@ -353,8 +373,12 @@
 }
 
 // keyboard users: make the focused element obvious
-[tabindex='0']:focus-visible {
-  outline: 2px solid #1d8bf0;
+[tabindex='0']:focus-visible,
+.uj-page button:focus-visible,
+.uj-page a:focus-visible,
+.uj-page input:focus-visible,
+.uj-page select:focus-visible {
+  outline: 2px solid var(--uj-focus);
   outline-offset: 1px;
 }
 
@@ -362,7 +386,7 @@
   margin: 0 0 12px;
   padding: 8px 12px;
   font-size: 12px;
-  border: 1px solid #f0a020;
+  border: 1px solid var(--uj-amber);
   border-radius: 4px;
   background: rgba(240, 160, 32, 0.1);
 }
@@ -393,7 +417,7 @@
   cursor: pointer;
 
   &:hover { background: var(--uj-hover); }
-  &--on { color: #fff; background: var(--uj-blue); border-color: var(--uj-blue); font-weight: 600; }
+  &--on { color: var(--uj-on-accent); background: var(--uj-blue); border-color: var(--uj-blue); font-weight: 600; }
   &--on:hover { background: var(--uj-blue); }
 }
 
@@ -447,4 +471,161 @@
     font-size: 13px;
     opacity: 0.7;
   }
+}
+
+// ---- ranked chart cards (click a row to list its sessions) ----------------------
+.uj-card__hint { font-weight: 400; }
+.uj-ranked {
+  overflow-y: auto;
+  padding: 6px 12px;
+
+  &__row {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 6px 8px;
+    margin: 0 0 2px;
+    text-align: left;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    box-shadow: none;
+    cursor: pointer;
+    font: inherit;
+    line-height: 1.3;
+
+    &:hover { background: var(--uj-hover); }
+    &--on { background: rgba(29, 139, 240, 0.16); box-shadow: inset 3px 0 0 var(--uj-blue); }
+  }
+  &__top { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+  &__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__value { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+  &__bar {
+    display: block;
+    height: 5px;
+    margin-top: 5px;
+    border-radius: 3px;
+    background: var(--uj-line-soft);
+    i { display: block; height: 100%; border-radius: 3px; background: var(--uj-blue); }
+  }
+}
+
+.uj-focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  border: 1px solid var(--uj-blue);
+  border-left-width: 4px;
+  border-radius: 4px;
+  background: rgba(29, 139, 240, 0.08);
+}
+
+// "What happened" column: a small table in the cell, one line per case, fixed columns
+.uj-story { line-height: 1.4; }
+.uj-cases {
+  display: grid;
+  grid-template-columns: 124px 92px 170px minmax(250px, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  &__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+  &__last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  > .uj-casechip, > .uj-status { justify-self: start; }
+}
+.uj-cases--head { font-weight: 600; font-size: 12px; }
+
+.uj-status {
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 10px;
+  white-space: nowrap;
+  &--good { color: var(--uj-green); background: rgba(31, 143, 54, 0.14); }
+  &--warn { color: var(--uj-amber); background: rgba(184, 110, 0, 0.14); }
+  &--bad { color: var(--uj-red); background: rgba(217, 45, 52, 0.14); }
+  &--info { color: var(--uj-blue); background: rgba(20, 121, 212, 0.14); }
+}
+.uj-tag {
+  padding: 0 8px;
+  font-size: 12px;
+  border-radius: 10px;
+  white-space: nowrap;
+  &--more { color: var(--uj-blue); background: rgba(20, 121, 212, 0.12); border: 1px solid var(--uj-blue); }
+}
+
+// a case number as a chip
+.uj-casechip {
+  padding: 0 8px;
+  font-family: monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  border: 1px solid var(--uj-line);
+  border-radius: 10px;
+  background: var(--uj-hover);
+}
+
+// the Problems columns: one fixed slot per kind, the same on every row
+.uj-slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(44px, 1fr));
+  gap: 4px;
+  align-items: center;
+}
+.uj-slot {
+  justify-self: center;
+  min-width: 34px;
+  padding: 0 6px;
+  font-size: 12px;
+  text-align: center;
+  border-radius: 10px;
+  &--none { opacity: 0.35; }
+  &--err { font-weight: 600; color: var(--uj-red); background: rgba(217, 45, 52, 0.14); }
+  &--fail { font-weight: 600; color: #d9600c; background: rgba(249, 115, 22, 0.16); }
+  &--slow { color: var(--uj-amber); background: rgba(184, 110, 0, 0.14); }
+  &--dead { font-weight: 700; color: var(--uj-dead); background: rgba(100, 116, 139, 0.16); border: 1px solid var(--uj-dead); }
+  &--rage { font-weight: 700; color: var(--uj-rage); background: rgba(168, 85, 247, 0.14); border: 1px solid var(--uj-rage); }
+}
+.uj-cases--head .uj-slot { font-weight: 600; }
+.uj-theme[data-theme='dark'] .uj-slot {
+  &--err { background: rgba(255, 107, 112, 0.14); }
+  &--fail { color: #ff9a55; background: rgba(249, 115, 22, 0.16); }
+  &--slow { background: rgba(245, 177, 61, 0.14); }
+  &--dead { background: rgba(159, 176, 198, 0.16); }
+  &--rage { background: rgba(168, 85, 247, 0.2); }
+}
+.uj-story__more {
+  display: inline-block;
+  height: auto;
+  min-height: 0;
+  margin-top: 5px;
+  line-height: 1.4;
+  box-shadow: none;
+  cursor: pointer;
+  &:hover { background: rgba(20, 121, 212, 0.22); }
+}
+
+// Screens / Total / Idle under the active time: wraps between items, never inside one
+.uj-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; > span { white-space: nowrap; } }
+
+// device, browser and OS as small icons
+.uj-devicons {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  &__i { display: inline-flex; }
+}
+// the monitor, phone and tablet are drawn in the text colour, which is near black in light mode: soften them to a
+// mid grey, as in dark mode, so they sit with the coloured logos. The iOS badge (a black outline) likewise.
+.uj-devicons__i svg { color: #6b7684; }
+.uj-devicons__ios { opacity: 0.6; }
+.uj-theme[data-theme='dark'] {
+  // dark mode: brighter, so the greys do not sink into the dark background
+  .uj-devicons__i svg { color: #d5dbe3; }
+  .uj-devicons__ios { filter: invert(1); opacity: 1; }
+  .uj-devicons__mac { filter: brightness(1.45); }
 }

@@ -1,4 +1,5 @@
 import React from 'react';
+import ThemeScope from '../../src/components/ThemeScope';
 import {
   PlatformStateContext,
   NerdletStateContext,
@@ -13,8 +14,11 @@ import {
   BarChart,
 } from 'nr1';
 
-import { fetchApps, fetchCases, fetchHasNavLog, fetchRoles, fetchSessions } from '../../src/lib/queries';
-import { formatDuration, formatStart, median } from '../../src/lib/format';
+import { fetchApps, fetchCases, fetchHasNavLog, fetchRoles, fetchSessions, fetchSessionsHitting, fetchIdleTimes } from '../../src/lib/queries';
+import DeviceIcons from '../../src/components/DeviceIcons';
+import RankedCard from '../../src/components/RankedCard';
+import { describeSession } from '../../src/lib/summary';
+import { formatCompact, formatDuration, formatStart, median } from '../../src/lib/format';
 import {
   ACCOUNT_LIST,
   ACTIVE_WINDOW_MS,
@@ -57,37 +61,136 @@ const chartsFor = (appName, hasNavLog) => {
   },
   {
     title: 'Top real errors',
+    ranked: 'error',
     Chart: BarChart,
-    query: `SELECT count(*) FROM JavaScriptError WHERE ${APP} AND errorMessage != ${MASKED} FACET errorMessage LIMIT 8`,
+    query: `SELECT count(*) FROM JavaScriptError WHERE ${APP} AND errorMessage != ${MASKED} FACET errorMessage LIMIT 20`,
   },
   // applications that send no screen names: show the slowest page loads / route changes instead
   hasNavLog === false
     ? {
-        title: 'Slowest pages (p75 load, ms)',
+        title: 'Slowest pages (p75 load, seconds)',
+        ranked: 'screen',
         Chart: BarChart,
-        query: `SELECT percentile(duration, 75) * 1000 AS 'p75 ms' FROM BrowserInteraction WHERE ${APP} AND duration > 0 FACET browserInteractionName LIMIT 8`,
+        query: `SELECT percentile(duration, 75) * 1000 AS 'p75 ms' FROM BrowserInteraction WHERE ${APP} AND duration > 0 FACET browserInteractionName LIMIT 20`,
       }
     : {
-        title: 'Slowest screens (p75 load, ms)',
+        title: 'Slowest screens (p75 load, seconds)',
+        ranked: 'screen',
         Chart: BarChart,
-        query: `SELECT percentile(timeToLoadScreen, 75) AS 'p75 ms' FROM PageAction WHERE ${APP} AND timeToLoadScreen > 0 FACET currentScreen LIMIT 8`,
+        query: `SELECT percentile(timeToLoadScreen, 75) AS 'p75 ms' FROM PageAction WHERE ${APP} AND timeToLoadScreen > 0 FACET currentScreen LIMIT 20`,
       },
   ];
 };
 
 const COLUMNS = [
-  { key: 'userId', label: 'User ID', width: '15%' },
-  { key: 'userRole', label: 'User type', width: '11%' },
-  { key: 'caseId', label: 'Case', width: '11%' },
-  { key: 'durationMs', label: 'Duration', width: '11%' },
-  { key: 'startedAt', label: 'Started at', width: '11%' },
-  { key: 'screens', label: 'Screens', width: '6%', align: 'right', hint: 'Screens the app reports (navigationLog or screen arrivals, whichever is higher); for apps that report none, page loads and route changes' },
-  { key: 'device', label: 'Device', width: '8%' },
-  { key: 'browser', label: 'Browser / OS', width: '10%' },
-  { key: 'realErrors', label: 'Errors', width: '14%', hint: 'Real errors (the ones that can be diagnosed). Masked cross-origin "Script error." entries are listed under them and do not colour the row.' },
+  { key: 'userId', label: 'User ID', width: '170px' },
+  { key: 'userRole', label: 'User type', width: '170px' },
+  { key: 'durationMs', label: 'Active time', width: '190px', hint: 'How long the user was active: the session\'s length less any stretch of over 5 minutes with no new screen. The total and the idle time are underneath. The screen count is navigationLog or screen arrivals, whichever is higher (page loads and route changes for apps that report none). Sorting uses active time once it has been worked out for the list.' },
+  { key: 'startedAt', label: 'Started at', width: '140px' },
+  { key: 'device', label: 'Device', width: '120px', hint: 'Device type, browser and operating system. Hover for the names.' },
+  { key: 'realErrors', label: 'Case', width: '760px', hint: 'The case or cases the session worked on: whether each was signed, where the user was last seen, and the dead clicks, rage clicks, errors, failed requests and slow screens in it. Masked cross-origin "Script error." entries are not counted. Click a row to open the journey.' },
 ];
 
-const DEVICE_ICON = { Desktop: '🖥', Mobile: '📱', Tablet: '📱' };
+const ACTIVE_CAP = 400; // sessions whose idle time is worked out, newest first
+const ACTIVE_BATCH = 10; // sessions per query (a query returns at most 5,000 rows)
+const ACTIVE_PARALLEL = 4;
+const MAX_CASES_SHOWN = 2; // more than this are folded into "+N more cases"
+
+// The Problems columns, in the same order on every row so they can be read straight down the table.
+const PROBLEM_SLOTS = [
+  { kind: 'dead', label: 'Dead', one: 'dead click', many: 'dead clicks' },
+  { kind: 'rage', label: 'Rage', one: 'rage click', many: 'rage clicks' },
+  { kind: 'err', label: 'Errors', one: 'error', many: 'errors' },
+  { kind: 'fail', label: 'Failed', one: 'failed request', many: 'failed requests' },
+  { kind: 'slow', label: 'Slow', one: 'slow screen', many: 'slow screens' },
+];
+
+/** One number per kind of problem in a fixed slot: coloured when there is something, a quiet dash when not. */
+function Problems({ counts }) {
+  return (
+    <span className="uj-slots">
+      {PROBLEM_SLOTS.map((s) => {
+        const n = counts[s.kind];
+        return n > 0 ? (
+          <span key={s.kind} className={`uj-slot uj-slot--${s.kind}`} title={`${n.toLocaleString()} ${n === 1 ? s.one : s.many}`}>
+            {n.toLocaleString()}
+          </span>
+        ) : (
+          <span key={s.kind} className="uj-slot uj-slot--none" aria-label={`no ${s.many}`}>
+            –
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+const countsText = (counts) =>
+  PROBLEM_SLOTS.filter((s) => counts[s.kind] > 0)
+    .map((s) => `${counts[s.kind].toLocaleString()} ${counts[s.kind] === 1 ? s.one : s.many}`)
+    .join(', ');
+
+/**
+ * The "What happened" cell: a small table inside the row, one line per case with fixed columns (case
+ * number, state, where the user was last seen, then a number for each kind of problem), so the lines line up
+ * with each other and with the lines of the rows around it. A session with several cases shows the two
+ * worst; "+N more cases" opens the rest in place (and lists them on hover), and the rest of the row opens the session.
+ * The session's length is not repeated here; it has its own column.
+ */
+function WhatHappened({ item }) {
+  const [open, setOpen] = React.useState(false);
+  const d = describeSession(item);
+  const masked = item.errors - item.realErrors;
+  // the two worst cases, still in the order they happened
+  const worst = [...d.rows].sort((a, b) => b.score - a.score).slice(0, MAX_CASES_SHOWN);
+  const visible = open || d.rows.length <= MAX_CASES_SHOWN ? d.rows : d.rows.filter((r) => worst.includes(r));
+  const hiddenRows = d.rows.filter((r) => !visible.includes(r));
+  const rowText = (r) =>
+    `${r.id}: ${r.status}${countsText(r.counts) ? `, ${countsText(r.counts)}` : ''}${r.last ? `. ${r.last}` : ''}`;
+  const hover = [
+    d.rows.length ? d.rows.map(rowText).join('\n') : `${d.lead}${countsText(d.counts) ? `: ${countsText(d.counts)}` : ''}`,
+    masked > 0 ? `${masked.toLocaleString()} masked cross-origin errors (not counted)` : '',
+  ].filter(Boolean).join('\n');
+  return (
+    <div className="uj-story" title={hover}>
+      <div className="uj-cases">
+        {d.rows.length === 0 && (
+          <>
+            <span />
+            <span className={`uj-status uj-status--${d.tone}`}>{d.lead}</span>
+            <span className="uj-muted uj-small uj-cases__last">{d.last.replace('Last seen on ', '')}</span>
+            <Problems counts={d.counts} />
+          </>
+        )}
+        {visible.map((r, i) => (
+          <React.Fragment key={`${r.id}-${i}`}>
+            <span className="uj-casechip">{r.id}</span>
+            <span className={`uj-status uj-status--${r.tone}`}>{r.status}</span>
+            <span className="uj-muted uj-small uj-cases__last" title={r.last}>
+              {r.last.replace('Last seen on ', '')}
+            </span>
+            <Problems counts={r.counts} />
+          </React.Fragment>
+        ))}
+      </div>
+      {d.rows.length > MAX_CASES_SHOWN && (
+        <button
+          type="button"
+          className="uj-tag uj-tag--more uj-story__more"
+          title={open ? 'Show only the two cases with the most problems' : hiddenRows.map(rowText).join('\n')}
+          aria-expanded={open}
+          onClick={(e) => {
+            e.stopPropagation(); // opens the cases here; clicking the rest of the row opens the session
+            setOpen(!open);
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          {open ? 'Show fewer cases' : `+${hiddenRows.length} more case${hiddenRows.length === 1 ? '' : 's'}`}
+        </button>
+      )}
+    </div>
+  );
+}
 
 function Kpi({ label, value, sub, tone }) {
   return (
@@ -109,16 +212,10 @@ function Billboard({ label, value, sub, tone }) {
   );
 }
 
-const roleClass = (role) => (roleKind(role) ? `uj-chip--${roleKind(role)}` : '');
+/** A load time given in milliseconds, shown in seconds: "15.3 s", or "0.35 s" under ten seconds. */
+const formatSeconds = (ms) => `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1)} s`;
 
-// Colour by REAL errors only: masked cross-origin errors cannot be diagnosed, so a session with
-// thousands of them and no real error should not look as alarming as one with real errors.
-function errorLevel(real) {
-  if (real >= 20) return 'high';
-  if (real >= 5) return 'mid';
-  if (real > 0) return 'low';
-  return 'none';
-}
+const roleClass = (role) => (roleKind(role) ? `uj-chip--${roleKind(role)}` : '');
 
 /** Start on the account used last (if it is still configured), otherwise the first one. */
 function initialAccountId(fromUrl) {
@@ -154,6 +251,12 @@ class HomeNerdlet extends React.Component {
     sortKey: 'startedAt',
     sortDir: 'desc',
     page: 0,
+    focus: null, // a chart pick: { kind: 'error' | 'screen', value }
+    focusSessions: null, // ids of the sessions that hit it
+    focusLoading: false,
+    idleBy: {}, // idle time per session, filled in after the list shows
+    activeDone: 0,
+    activeTotal: 0,
   };
 
   requestId = 0;
@@ -170,6 +273,7 @@ class HomeNerdlet extends React.Component {
     const { timeRange } = this.props;
     // the platform time picker changed: re-discover apps (and roles) for the new window
     if (JSON.stringify(prevProps.timeRange) !== JSON.stringify(timeRange)) {
+      this.pickFocus(null);
       this.loadApps(timeRange);
     }
     // re-query sessions when the time range, app or a server-side filter changes
@@ -269,6 +373,8 @@ class HomeNerdlet extends React.Component {
     }
     this.setState({
       app,
+      focus: null,
+      focusSessions: null,
       roles: [],
       sessions: [],
       cases: [],
@@ -296,6 +402,7 @@ class HomeNerdlet extends React.Component {
     // anything still loading for the old account must not land on the new one
     this.requestId += 1;
     this.appsRequestId += 1;
+    this.activeGen = (this.activeGen || 0) + 1; // stop working out active time for the old account
     this.lastKey = null;
     this.restored = true;
     try {
@@ -305,6 +412,8 @@ class HomeNerdlet extends React.Component {
     }
     this.setState({
       accountId,
+      focus: null,
+      focusSessions: null,
       apps: null,
       app: null,
       hasNavLog: null,
@@ -333,6 +442,7 @@ class HomeNerdlet extends React.Component {
       ]);
       if (id === this.requestId) {
         this.setState({ sessions, cases: cases || [], casesFailed: !cases, loading: false, page: 0 });
+        this.computeActive(sessions, app);
       }
     } catch (e) {
       if (id === this.requestId) {
@@ -363,21 +473,97 @@ class HomeNerdlet extends React.Component {
     }));
   };
 
+  /** A row of a ranked chart was clicked (or cleared): list only the sessions that hit it. */
+  pickFocus = async (kind, value) => {
+    if (!kind || value == null) {
+      this.focusGen = (this.focusGen || 0) + 1;
+      if (this.state.focus) this.setState({ focus: null, focusSessions: null, focusLoading: false });
+      return;
+    }
+    const gen = (this.focusGen = (this.focusGen || 0) + 1);
+    this.setState({ focus: { kind, value }, focusSessions: null, focusLoading: true, page: 0 });
+    try {
+      const ids = await fetchSessionsHitting({
+        app: this.state.app,
+        timeRange: this.props.timeRange,
+        kind,
+        value,
+        byPage: this.state.hasNavLog === false,
+      });
+      if (!this.gone && gen === this.focusGen) this.setState({ focusSessions: ids, focusLoading: false });
+    } catch (e) {
+      if (!this.gone && gen === this.focusGen) this.setState({ focus: null, focusSessions: null, focusLoading: false });
+    }
+  };
+
+  renderFocus() {
+    const { focus, focusSessions, focusLoading } = this.state;
+    if (!focus) return null;
+    return (
+      <div className="uj-focus">
+        <span>
+          {focus.kind === 'error' ? 'Sessions with the error' : 'Sessions that opened'}{' '}
+          <b title={focus.value}>{focus.value.length > 90 ? `${focus.value.slice(0, 90)}…` : focus.value}</b>
+          {focusLoading ? ' · loading…' : focusSessions ? ` · ${focusSessions.size.toLocaleString()} found` : ''}
+        </span>
+        <button type="button" className="uj-btn" onClick={() => this.pickFocus(null)}>
+          Clear
+        </button>
+      </div>
+    );
+  }
+
   filtered() {
-    const { sessions, minDuration, onlyErrors, caseId } = this.state;
+    const { sessions, minDuration, onlyErrors, caseId, focusSessions } = this.state;
     const needle = caseId.trim().toLowerCase();
     return sessions.filter(
       (s) =>
         s.durationMs >= minDuration * 1000 &&
         (!onlyErrors || s.errors > 0) &&
+        (!focusSessions || focusSessions.has(s.session)) &&
         (!needle || s.caseId.toLowerCase().includes(needle))
     );
+  }
+
+  /**
+   * Work out the idle (and so the active) time of the sessions listed, in small batches that run a few at a
+   * time. The list is already on screen; each row switches from its total to its active time as its batch
+   * lands. Only the newest ACTIVE_CAP sessions are done, so a very long list does not mean hundreds of queries.
+   */
+  computeActive = async (sessions, app) => {
+    const gen = (this.activeGen = (this.activeGen || 0) + 1);
+    const targets = [...sessions].sort((a, b) => b.startedAt - a.startedAt).slice(0, ACTIVE_CAP);
+    const batches = [];
+    for (let i = 0; i < targets.length; i += ACTIVE_BATCH) batches.push(targets.slice(i, i + ACTIVE_BATCH));
+    this.setState({ idleBy: {}, activeDone: 0, activeTotal: targets.length });
+    let next = 0;
+    const worker = async () => {
+      while (next < batches.length && gen === this.activeGen && !this.gone) {
+        const batch = batches[next++];
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          const res = await fetchIdleTimes(app, batch, this.props.timeRange);
+          if (gen === this.activeGen && !this.gone) {
+            this.setState((s) => ({ idleBy: { ...s.idleBy, ...res }, activeDone: s.activeDone + batch.length }));
+          }
+        } catch (e) {
+          if (gen === this.activeGen && !this.gone) this.setState((s) => ({ activeDone: s.activeDone + batch.length }));
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: ACTIVE_PARALLEL }, worker));
+  };
+
+  /** Active time of a session: its total less the idle stretches, or the total while that is not known yet. */
+  activeOf(item) {
+    const idle = this.state.idleBy[item.session];
+    return idle == null ? item.durationMs : Math.max(0, item.durationMs - idle);
   }
 
   sorted(rows) {
     const { sortKey, sortDir } = this.state;
     const dir = sortDir === 'asc' ? 1 : -1;
-    const val = (r) => (sortKey === 'screens' ? r.navs : r[sortKey]);
+    const val = (r) => (sortKey === 'screens' ? r.navs : sortKey === 'durationMs' ? this.activeOf(r) : r[sortKey]);
     return [...rows].sort((a, b) => {
       const x = val(a);
       const y = val(b);
@@ -534,14 +720,28 @@ class HomeNerdlet extends React.Component {
     const since = sinceClause(timeRange);
     return (
       <div className="uj-charts">
-        {chartsFor(this.state.app.name, this.state.hasNavLog).map(({ title, Chart, query }) => (
-          <div className="uj-card" key={title}>
-            <div className="uj-card__title">{title}</div>
-            <div className="uj-card__body">
-              <Chart accountIds={[this.state.app.accountId]} query={`${query} ${since}`} fullWidth />
+        {chartsFor(this.state.app.name, this.state.hasNavLog).map(({ title, Chart, query, ranked }) =>
+          ranked ? (
+            <RankedCard
+              key={title}
+              title={title}
+              hint="· click one to list its sessions"
+              app={this.state.app}
+              query={query}
+              since={since}
+              picked={this.state.focus && this.state.focus.kind === ranked ? this.state.focus.value : null}
+              onPick={(v) => this.pickFocus(v == null ? null : ranked, v)}
+              format={ranked === 'screen' ? formatSeconds : undefined}
+            />
+          ) : (
+            <div className="uj-card" key={title}>
+              <div className="uj-card__title">{title}</div>
+              <div className="uj-card__body">
+                <Chart accountIds={[this.state.app.accountId]} query={`${query} ${since}`} fullWidth />
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        )}
       </div>
     );
   }
@@ -620,8 +820,6 @@ class HomeNerdlet extends React.Component {
 
   renderRow(item, now) {
     const active = now - item.endedAt < ACTIVE_WINDOW_MS;
-    const level = errorLevel(item.realErrors);
-    const masked = item.errors - item.realErrors;
     return (
       <tr
         key={item.session}
@@ -630,7 +828,7 @@ class HomeNerdlet extends React.Component {
         onClick={() => this.openSession(item)}
         onKeyDown={(e) => e.key === 'Enter' && this.openSession(item)}
       >
-        <td>
+        <td className="uj-sticky">
           <div className="uj-user">{item.userId}</div>
         </td>
         <td>
@@ -647,44 +845,41 @@ class HomeNerdlet extends React.Component {
           )}
         </td>
         <td>
-          {item.caseId ? (
-            <span className="uj-case">{item.caseId}</span>
-          ) : item.caseState === 'pending' ? (
-            <span className="uj-muted" title="This session worked on a case that had no case number yet">no number yet</span>
-          ) : (
-            <span className="uj-muted" title="No case on any event of this session">—</span>
-          )}
-        </td>
-        <td>
-          <div>{formatDuration(item.durationMs)}</div>
-          {active ? (
-            <div className="uj-active">
-              <span className="uj-dot uj-dot--live" />
-              Active session
-            </div>
-          ) : (
-            <div className="uj-muted uj-small">
-              <span className="uj-dot" />
-              Ended
-            </div>
-          )}
+          {(() => {
+            const idle = this.state.idleBy[item.session];
+            const hasIdle = idle != null && idle > 0;
+            const tight = (ms) => formatCompact(ms).replace(/ ([hms])/g, '$1'); // "1h 20m"
+            return (
+              <>
+                <div className="uj-facts">
+                  <b title={formatDuration(this.activeOf(item))}>{formatCompact(this.activeOf(item))}</b>
+                  <span className="uj-muted uj-small">Screens:{item.navs.toLocaleString()}</span>
+                </div>
+                {hasIdle && (
+                  <div
+                    className="uj-facts uj-muted uj-small"
+                    title={`${formatDuration(item.durationMs)} in all, ${formatDuration(idle)} of it with no new screen for over 5 minutes`}
+                  >
+                    <span>Total:{tight(item.durationMs)}</span>
+                    <span>Idle:{tight(idle)}</span>
+                  </div>
+                )}
+                {active && (
+                  <div className="uj-active">
+                    <span className="uj-dot uj-dot--live" />
+                    Active session
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </td>
         <td>{formatStart(item.startedAt)}</td>
-        <td className="uj-right">{item.navs}</td>
         <td>
-          <span className="uj-device">{DEVICE_ICON[item.device] || ''}</span>{' '}
-          {item.device}
+          <DeviceIcons device={item.device} browser={item.browser} os={item.os} />
         </td>
         <td>
-          <div>{item.browser}</div>
-          <div className="uj-muted uj-small">{item.os}</div>
-        </td>
-        <td className={`uj-errcell uj-errcell--${level}`}>
-          <div className="uj-errcell__total">{item.realErrors.toLocaleString()}</div>
-          <div className="uj-errcell__sub">
-            {item.realErrors === 1 ? 'real error' : 'real errors'}
-            {masked > 0 ? ` · ${masked.toLocaleString()} masked` : ''}
-          </div>
+          <WhatHappened item={item} />
         </td>
       </tr>
     );
@@ -707,13 +902,32 @@ class HomeNerdlet extends React.Component {
                     key={c.key}
                     style={{ width: c.width }}
                     title={c.hint}
-                    className={c.align === 'right' ? 'uj-right' : ''}
+                    className={`${c.align === 'right' ? 'uj-right' : ''}${c.key === 'userId' ? ' uj-sticky' : ''}`}
                     {...clickable(() => this.setSort(c.key))}
                   >
-                    {c.label}
-                    <span className="uj-sort">
-                      {sortKey === c.key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
-                    </span>
+                    {c.key === 'realErrors' ? (
+                      // the headings of the small table inside each row, on the same columns
+                      <span className="uj-cases uj-cases--head">
+                        <span>
+                          {c.label}
+                          <span className="uj-sort">{sortKey === c.key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}</span>
+                        </span>
+                        <span>Status</span>
+                        <span>Last seen on</span>
+                        <span className="uj-slots">
+                          {PROBLEM_SLOTS.map((x) => (
+                            <span key={x.kind} className="uj-slot">{x.label}</span>
+                          ))}
+                        </span>
+                      </span>
+                    ) : (
+                      <>
+                        {c.label}
+                        <span className="uj-sort">
+                          {sortKey === c.key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
+                        </span>
+                      </>
+                    )}
                   </th>
                 ))}
               </tr>
@@ -724,6 +938,9 @@ class HomeNerdlet extends React.Component {
         <div className="uj-pager">
           <span className="uj-muted">
             {rows.length.toLocaleString()} sessions · page {cur + 1} of {pages}
+            {this.state.activeDone < this.state.activeTotal &&
+              ` · working out active time ${Math.round((this.state.activeDone / this.state.activeTotal) * 100)}%`}
+            {this.state.sessions.length > ACTIVE_CAP && ` · active time shown for the newest ${ACTIVE_CAP}`}
           </span>
           <span>
             <button
@@ -826,6 +1043,7 @@ class HomeNerdlet extends React.Component {
         {!this.state.loading && !this.state.error && this.renderCaseKpis()}
         {this.renderCharts(timeRange)}
         {this.renderFilters()}
+        {this.renderFocus()}
         {this.renderBody()}
       </div>
     );
@@ -834,6 +1052,7 @@ class HomeNerdlet extends React.Component {
 
 export default function HomeWithTimeRange() {
   return (
+    <ThemeScope>
     <PlatformStateContext.Consumer>
       {({ timeRange }) => (
         <NerdletStateContext.Consumer>
@@ -847,5 +1066,6 @@ export default function HomeWithTimeRange() {
         </NerdletStateContext.Consumer>
       )}
     </PlatformStateContext.Consumer>
+    </ThemeScope>
   );
 }

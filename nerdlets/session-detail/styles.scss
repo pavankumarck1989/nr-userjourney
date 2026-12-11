@@ -3,19 +3,51 @@
   --sd-line: rgba(128, 128, 128, 0.32);
   --sd-line-soft: rgba(128, 128, 128, 0.18);
   --sd-hover: rgba(128, 128, 128, 0.1);
-  --sd-red: #e5484d;
-  --sd-green: #2fb344;
-  --sd-blue: #1d8bf0;
-  --sd-amber: #f0a020;
+  // accents: deeper in the light theme, brighter in the dark one (see ThemeScope)
+  --sd-red: #d92d34;
+  --sd-green: #1f8f36;
+  --sd-blue: #1479d4;
+  --sd-amber: #b86e00;
+  --sd-on-accent: #fff;
   // problem clicks: one colour each, used the same way everywhere
   --sd-rage: #a855f7;
   --sd-dead: #64748b;
   --sd-errclick: #f97316;
+  --sd-focus: #1479d4;
 
   padding: 16px 24px 32px;
 }
+.uj-theme { display: contents; }
+.uj-theme[data-theme='dark'] .sd-page {
+  --sd-red: #ff6b70;
+  --sd-green: #3fcf5c;
+  --sd-blue: #5aaeff;
+  --sd-amber: #f5b13d;
+  --sd-on-accent: #0b1a2e;
+  --sd-focus: #7cc0ff;
+  // calmer on dark: dimmer lines, softer text and tints, so problems stand out against a quiet page
+  --sd-line: rgba(255, 255, 255, 0.16);
+  --sd-line-soft: rgba(255, 255, 255, 0.09);
+  --sd-hover: rgba(255, 255, 255, 0.05);
+  color: #cfd4d8;
 
-.sd-muted { opacity: 0.6; }
+  .sd-find--bad { background: rgba(255, 107, 112, 0.07); }
+  .sd-find--warn { background: rgba(245, 177, 61, 0.06); }
+  .sd-badge--bad, .sd-lvlchip--error { background: rgba(255, 107, 112, 0.14); }
+  .sd-badge--warn, .sd-lvlchip--warn { background: rgba(245, 177, 61, 0.14); }
+  // like New Relic's own dark pages: filled panels with hardly any outline, light-weight big numbers
+  .sd-card, .sd-casefilter, .sd-finds, .sd-stat, .sd-metric {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.06);
+  }
+  .sd-stat__value, .sd-metric__value { font-weight: 300; }
+  .sd-stat__value { font-size: 22px; }
+  .sd-metric__value { font-size: 24px; }
+  .sd-tabs { background: rgba(255, 255, 255, 0.03); }
+  .sd-tabs--sub { background: transparent; }
+}
+
+.sd-muted { opacity: 0.7; }
 .sd-small { font-size: 12px; }
 .sd-right { text-align: right !important; }
 .sd-mono { font-family: monospace; font-size: 12px; }
@@ -60,7 +92,7 @@
   display: inline-block;
   margin-left: 8px;
   padding: 1px 8px;
-  font-size: 11px;
+  font-size: 12px;
   border-radius: 10px;
   border: 1px solid var(--sd-line);
 
@@ -68,15 +100,10 @@
   &--agent { color: var(--sd-blue); border-color: var(--sd-blue); }
   &--client { color: var(--sd-green); border-color: var(--sd-green); }
   &--staff { color: var(--sd-amber); border-color: var(--sd-amber); }
+  &--case { font-family: monospace; background: var(--sd-hover); }
   &--journey { opacity: 0.8; }
   &--loop { color: var(--sd-amber); border-color: var(--sd-amber); }
   &--idle { opacity: 0.7; }
-}
-
-.sd-case {
-  margin: 0 10px;
-  font-family: monospace;
-  font-size: 12px;
 }
 
 // ---- header ----------------------------------------------------------------
@@ -87,6 +114,10 @@
   justify-content: space-between;
   margin-bottom: 16px;
 
+  // the user block and the tiles share the row; they only stack when the page is narrow, not when the
+  // user block happens to have a long line of chips
+  &__who { flex: 1 1 340px; min-width: 0; }
+  .sd-stats { flex: 2 1 560px; min-width: 0; }
   &__user { font-size: 20px; font-weight: 600; }
   &__line { margin-top: 4px; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 }
@@ -103,10 +134,10 @@
   border-radius: 6px;
 
   &__value { font-size: 18px; font-weight: 600; }
-  &__label { font-size: 11px; opacity: 0.7; }
+  &__label { font-size: 12px; opacity: 0.7; }
   &--bad .sd-stat__value { color: var(--sd-red); }
   &--warn .sd-stat__value { color: var(--sd-amber); }
-  &--muted .sd-stat__value { opacity: 0.6; }
+  &--muted .sd-stat__value { opacity: 0.7; }
 }
 
 // ---- stage -----------------------------------------------------------------
@@ -130,7 +161,7 @@
 .sd-tab {
   margin-left: 10px;
   padding: 1px 8px;
-  font-size: 11px;
+  font-size: 12px;
   border: 1px solid var(--sd-line);
   border-radius: 4px;
 }
@@ -156,11 +187,11 @@
   border-radius: 6px;
 
   &__value { font-size: 20px; font-weight: 600; }
-  &__label { font-size: 11px; opacity: 0.7; }
+  &__label { font-size: 12px; opacity: 0.7; }
   &--good .sd-metric__value { color: var(--sd-green); }
   &--warn .sd-metric__value { color: var(--sd-amber); }
   &--bad .sd-metric__value { color: var(--sd-red); }
-  &--muted .sd-metric__value { opacity: 0.6; }
+  &--muted .sd-metric__value { opacity: 0.7; }
 }
 
 // ---- player ----------------------------------------------------------------
@@ -287,7 +318,7 @@
 
 .sd-legend {
   margin-left: 12px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
   display: inline-flex;
   align-items: center;
@@ -322,8 +353,8 @@
 
   &:hover { background: var(--sd-hover); }
   &--small { padding: 2px 8px; }
-  &--on { background: var(--sd-blue); border-color: var(--sd-blue); color: #fff; }
-  &--primary { background: var(--sd-blue); border-color: var(--sd-blue); color: #fff; min-width: 84px; }
+  &--on { background: var(--sd-blue); border-color: var(--sd-blue); color: var(--sd-on-accent); }
+  &--primary { background: var(--sd-blue); border-color: var(--sd-blue); color: var(--sd-on-accent); min-width: 84px; }
   &--primary:hover { background: var(--sd-blue); opacity: 0.9; }
 }
 
@@ -337,7 +368,7 @@
 
 .sd-flow__gap {
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.7;
   border: 1px dashed var(--sd-line);
   border-radius: 10px;
@@ -370,15 +401,15 @@
     min-width: 18px;
     padding: 0 4px;
     text-align: center;
-    font-size: 10px;
+    font-size: 11px;
     border-radius: 8px;
     background: var(--sd-hover);
   }
 
-  &__tab { opacity: 0.6; font-weight: 400; }
+  &__tab { opacity: 0.7; font-weight: 400; }
   &__click {
     padding: 0 5px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     color: #fff;
     border-radius: 8px;
@@ -386,12 +417,12 @@
     &--dead { background: var(--sd-dead); }
     &--errclick { background: var(--sd-errclick); }
   }
-  &__load { font-size: 10px; }
-  &__loop { font-size: 10px; color: var(--sd-amber); }
+  &__load { font-size: 11px; }
+  &__loop { font-size: 11px; color: var(--sd-amber); }
   &__err {
     padding: 0 5px;
-    font-size: 10px;
-    color: #fff;
+    font-size: 11px;
+    color: var(--sd-on-accent);
     background: var(--sd-red);
     border-radius: 8px;
   }
@@ -487,7 +518,7 @@
   padding: 10px;
   max-height: 200px;
   overflow: auto;
-  font-size: 11px;
+  font-size: 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   border-radius: 4px;
@@ -536,7 +567,7 @@
   display: inline-block;
   margin-left: 6px;
   padding: 0 7px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   border: 1px solid var(--sd-amber);
   color: var(--sd-amber);
@@ -550,7 +581,7 @@
   &--ajax { color: var(--sd-blue); border-color: var(--sd-blue); background: rgba(29, 139, 240, 0.10); }
 }
 
-.sd-clickcounts { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; .sd-flag { margin-left: 0; font-size: 11px; } }
+.sd-clickcounts { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; .sd-flag { margin-left: 0; font-size: 12px; } }
 
 // rows that carry a problem click: coloured left edge and a soft tint
 .sd-recent__row--click-rage { box-shadow: inset 3px 0 0 var(--sd-rage); background: rgba(168, 85, 247, 0.07); }
@@ -589,18 +620,18 @@
     &:hover { background: var(--sd-hover); }
   }
 
-  &__t { flex: 0 0 52px; opacity: 0.6; font-variant-numeric: tabular-nums; }
+  &__t { flex: 0 0 52px; opacity: 0.7; font-variant-numeric: tabular-nums; }
   &__a { flex: 0 0 70px; font-weight: 600; }
 }
 
 // ---- logs ---------------------------------------------------------------------
 .sd-lvl {
   font-weight: 600;
-  font-size: 11px;
+  font-size: 12px;
 
   &--error { color: var(--sd-red); }
   &--warn { color: var(--sd-amber); }
-  &--info { opacity: 0.6; }
+  &--info { opacity: 0.7; }
 }
 
 .sd-logmsg {
@@ -678,7 +709,7 @@
 .sd-fact {
   min-width: 0;
 
-  &__label { font-size: 11px; opacity: 0.6; }
+  &__label { font-size: 12px; opacity: 0.7; }
   &__value { font-size: 12px; overflow-wrap: anywhere; font-family: monospace; }
 }
 
@@ -812,7 +843,7 @@
   &__brace { display: flex; align-items: center; gap: 6px; }
   &__row { padding-left: 18px; overflow-wrap: anywhere; }
   &__key { color: var(--sd-blue); }
-  &__sep { opacity: 0.6; }
+  &__sep { opacity: 0.7; }
   &__str { color: #4caf50; }
   &__bool { color: #9575cd; }
   &__num { color: #e08a1e; }
@@ -889,7 +920,7 @@
   }
   &__edge--far path { stroke-opacity: 0.2; animation: none; }
   &__count {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     fill: currentColor;
     opacity: 0.85;
@@ -918,7 +949,7 @@
   }
 
   &__name { font-size: 13px; font-weight: 600; fill: currentColor; }
-  &__sub { font-size: 11px; fill: currentColor; opacity: 0.7; }
+  &__sub { font-size: 12px; fill: currentColor; opacity: 0.7; }
   &__track { fill: currentColor; opacity: 0.15; }
   &__fill {
     fill: var(--sd-blue);
@@ -940,7 +971,7 @@
     flex-wrap: wrap;
     gap: 6px 18px;
     margin-top: 10px;
-    font-size: 11px;
+    font-size: 12px;
     opacity: 0.7;
     span { display: inline-flex; align-items: center; gap: 6px; }
   }
@@ -977,8 +1008,8 @@
   }
   &__name { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
   &__screen { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  &__tab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; opacity: 0.65; }
-  &__head { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
+  &__tab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: 0.65; }
+  &__head { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
   &__detail {
     flex: 0 0 var(--detail-w);
     box-sizing: border-box;
@@ -992,7 +1023,7 @@
   }
   &__d1 { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
   &__d2 { display: flex; flex-wrap: wrap; gap: 4px 6px; .sd-flag { margin-left: 0; } }
-  &__load { font-size: 11px; }
+  &__load { font-size: 12px; }
   &__lane {
     position: relative;
     flex: 1;
@@ -1005,8 +1036,8 @@
   &__tick {
     position: absolute;
     top: 0;
-    font-size: 10px;
-    opacity: 0.6;
+    font-size: 11px;
+    opacity: 0.7;
     transform: translateX(-50%);
     white-space: nowrap;
     &:first-child { transform: none; padding-left: 3px; }
@@ -1087,7 +1118,7 @@
   align-items: center;
   gap: 6px 18px;
   margin-bottom: 6px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.8;
   label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 }
@@ -1104,7 +1135,7 @@
     align-items: flex-end;
     justify-content: space-between;
     padding: 0 10px 5px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     opacity: 0.65;
   }
@@ -1128,15 +1159,15 @@
     &--current { background: rgba(29, 139, 240, 0.14); font-weight: 700; }
   }
   &__lname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  &__lmeta { flex: 0 0 auto; font-size: 10px; font-weight: 400; opacity: 0.6; }
+  &__lmeta { flex: 0 0 auto; font-size: 11px; font-weight: 400; opacity: 0.7; }
 
   &__svg { display: block; }
   &__stripe { fill: rgba(128, 128, 128, 0.06); }
   &__lane:nth-child(even) &__stripe { fill: rgba(128, 128, 128, 0.0); }
   &__lane--current &__stripe { fill: rgba(29, 139, 240, 0.14) !important; }
   &__step { font-size: 10px; fill: currentColor; opacity: 0.55; }
-  &__step--current { opacity: 1; font-weight: 700; font-size: 11px; }
-  &__dur { font-size: 9.5px; fill: currentColor; opacity: 0.6; pointer-events: none; }
+  &__step--current { opacity: 1; font-weight: 700; font-size: 12px; }
+  &__dur { font-size: 10px; fill: currentColor; opacity: 0.7; pointer-events: none; }
   &__cursor { fill: rgba(29, 139, 240, 0.12); }
 
   &__seg {
@@ -1187,7 +1218,7 @@
   gap: 3px 16px;
   margin: 10px 0 0;
   font-size: 12px;
-  dt { opacity: 0.6; }
+  dt { opacity: 0.7; }
   dd { margin: 0; overflow-wrap: anywhere; font-family: monospace; }
 }
 
@@ -1283,7 +1314,7 @@
     height: 16px;
     line-height: 16px;
     text-align: center;
-    font-size: 10px;
+    font-size: 11px;
     border-radius: 8px;
     color: #fff;
     font-weight: 600;
@@ -1338,7 +1369,7 @@
 
   &__tag {
     flex: 0 0 62px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -1351,12 +1382,16 @@
   &__body { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   &__title { font-weight: 600; }
   &__detail { font-size: 12px; opacity: 0.75; overflow-wrap: anywhere; }
-  &__go { flex: 0 0 auto; font-size: 11px; opacity: 0.7; padding-top: 2px; }
+  &__go { flex: 0 0 auto; font-size: 12px; opacity: 0.7; padding-top: 2px; }
 }
 
 // keyboard users: make the focused element obvious
-[tabindex='0']:focus-visible {
-  outline: 2px solid #1d8bf0;
+[tabindex='0']:focus-visible,
+.sd-page button:focus-visible,
+.sd-page a:focus-visible,
+.sd-page input:focus-visible,
+.sd-page select:focus-visible {
+  outline: 2px solid var(--sd-focus);
   outline-offset: 1px;
 }
 
@@ -1410,6 +1445,7 @@
     th:first-child, td:first-child { width: 28px; }
   }
   &__row--on td { background: rgba(29, 139, 240, 0.12); }
+  tr:hover td { background: var(--sd-hover); }
 }
 .sd-badge {
   display: inline-block;
@@ -1419,6 +1455,8 @@
   font-size: 12px;
   &--bad { background: rgba(229, 72, 77, 0.16); color: var(--sd-red); }
   &--warn { background: rgba(240, 160, 32, 0.18); color: var(--sd-amber); }
+  &--dead { background: rgba(100, 116, 139, 0.16); color: var(--sd-dead); border: 1px solid var(--sd-dead); }
+  &--rage { background: rgba(168, 85, 247, 0.14); color: var(--sd-rage); border: 1px solid var(--sd-rage); }
   &--ok { background: rgba(60, 180, 100, 0.15); color: var(--sd-green, #3cb464); }
 }
 .sd-reloading { opacity: 0.5; pointer-events: none; transition: opacity 0.15s; }
@@ -1430,4 +1468,100 @@
   gap: 6px 8px;
   margin-bottom: 10px;
   &__title { font-weight: 600; font-size: 13px; margin-right: 4px; }
+}
+
+// ---- session timeline: the whole session, one row per kind of problem -------------
+.sd-sess {
+  &__help { margin: -4px 0 12px; }
+  &__lane {
+    display: grid;
+    grid-template-columns: 90px minmax(0, 1fr) 210px;
+    align-items: center;
+    column-gap: 12px;
+    height: 30px;
+    &--axis { height: auto; margin-top: 2px; }
+  }
+  &__name { font-size: 12px; font-weight: 600; }
+  &__counts { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; white-space: nowrap; overflow: hidden; }
+  &__key { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  &__dot { position: static; display: inline-block; width: 8px; height: 8px; margin: 0; border-radius: 2px; }
+  &__track {
+    position: relative;
+    height: 22px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--sd-hover);
+    cursor: crosshair;
+    &--thin { height: 8px; }
+  }
+  &__idle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: repeating-linear-gradient(135deg, rgba(128, 128, 128, 0.35) 0 3px, transparent 3px 6px);
+    pointer-events: none;
+  }
+  &__mark {
+    position: absolute;
+    // the platform gives buttons a minimum height, which let the marks spill out of the strip: pin it
+    top: 3px;
+    height: calc(100% - 6px);
+    min-height: 0;
+    max-height: none;
+    box-sizing: border-box;
+    width: 3px;
+    min-width: 0;
+    margin: 0 0 0 -1px;
+    padding: 0;
+    line-height: 0;
+    font-size: 0;
+    border: 0;
+    border-radius: 2px;
+    box-shadow: none;
+    cursor: pointer;
+    &:hover { top: 0; height: 100%; width: 5px; margin-left: -2px; }
+    &--err { background: var(--sd-red); }
+    &--fail { background: var(--sd-errclick); }
+    &--slow { background: var(--sd-amber); }
+    &--rage { background: var(--sd-rage); }
+    &--dead { background: var(--sd-dead); }
+    &--errclick { background: var(--sd-errclick); opacity: 0.7; }
+  }
+  &__dot.sd-sess__mark--errclick { opacity: 0.7; }
+  &__now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--sd-blue); pointer-events: none; }
+  &__gap {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: repeating-linear-gradient(135deg, rgba(128, 128, 128, 0.2) 0 3px, transparent 3px 6px);
+    border-left: 1px dashed var(--sd-line);
+    border-right: 1px dashed var(--sd-line);
+    pointer-events: none;
+  }
+  &__axis { position: relative; height: 16px; }
+  &__tick {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+    &--resume { transform: none; }
+    &--end { right: 0; }
+  }
+}
+
+// state of a case: Signed / Not signed, and where the user was last seen
+.sd-casestatus { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.sd-status {
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 10px;
+  white-space: nowrap;
+  &--good { color: var(--sd-green); background: rgba(31, 143, 54, 0.14); }
+  &--warn { color: var(--sd-amber); background: rgba(184, 110, 0, 0.14); }
+  &--bad { color: var(--sd-red); background: rgba(217, 45, 52, 0.14); }
+}
+.uj-theme[data-theme='dark'] .sd-status {
+  &--good { background: rgba(63, 207, 92, 0.14); }
+  &--warn { background: rgba(245, 177, 61, 0.14); }
+  &--bad { background: rgba(255, 107, 112, 0.14); }
 }

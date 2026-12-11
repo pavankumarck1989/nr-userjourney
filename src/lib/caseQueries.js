@@ -234,17 +234,54 @@ export async function fetchSessionCases({ app, session, window }) {
       SELECT
         filter(count(*), WHERE eventType() = 'JavaScriptError' AND errorMessage != ${masked}) AS errors,
         filter(count(*), WHERE eventType() = 'AjaxRequest' AND (httpResponseCode >= 400 OR httpResponseCode = 0)) AS failedRequests,
-        filter(count(*), WHERE eventType() = 'PageAction' AND actionName = 'navigationLog' AND transitionDurationMs >= ${SLOW_LOAD_MS}) AS slowLoads
+        filter(count(*), WHERE eventType() = 'PageAction' AND actionName = 'navigationLog' AND transitionDurationMs >= ${SLOW_LOAD_MS}) AS slowLoads,
+        filter(latest(currentScreen), WHERE actionName IN ('navigationLog', 'upxScreenArrival') AND currentScreen IS NOT NULL) AS lastScreen
       FROM PageAction, JavaScriptError, AjaxRequest
       WHERE appName = '${esc(app.name)}' AND session = '${esc(session)}' AND caseGUID IS NOT NULL AND caseGUID != ''
       FACET caseGUID LIMIT 50
       SINCE ${Math.floor(window.fromMs / 1000)} UNTIL ${Math.ceil(window.toMs / 1000)}`);
     pr.forEach((r) => {
       const g = Array.isArray(r.facet) ? r.facet[0] : r.caseGUID || r.facet;
-      if (g) problems[g] = { errors: r.errors || 0, failedRequests: r.failedRequests || 0, slowLoads: r.slowLoads || 0 };
+      if (g) problems[g] = { errors: r.errors || 0, failedRequests: r.failedRequests || 0, slowLoads: r.slowLoads || 0, deadClicks: 0, rageClicks: 0, lastScreen: r.lastScreen || '' };
     });
   } catch (e) {
     // no badges
+  }
+  // Dead and rage clicks per case, so a case with them reads as troubled here the same as on the Overview.
+  try {
+    const cr = await runIn(app, `
+      SELECT filter(count(*), WHERE rageClick = true) AS rage, filter(count(*), WHERE deadClick = true) AS dead
+      FROM UserAction
+      WHERE appName = '${esc(app.name)}' AND session = '${esc(session)}' AND caseGUID IS NOT NULL AND caseGUID != ''
+        AND (rageClick = true OR deadClick = true)
+      FACET caseGUID LIMIT 50
+      SINCE ${Math.floor(window.fromMs / 1000)} UNTIL ${Math.ceil(window.toMs / 1000)}`);
+    cr.forEach((r) => {
+      const g = Array.isArray(r.facet) ? r.facet[0] : r.caseGUID || r.facet;
+      if (!g) return;
+      problems[g] = problems[g] || { errors: 0, failedRequests: 0, slowLoads: 0, lastScreen: '' };
+      problems[g].rageClicks = r.rage || 0;
+      problems[g].deadClicks = r.dead || 0;
+    });
+  } catch (e) {
+    // no click badges
+  }
+  // Whether each case has been signed, in this session or any other (everything stored: 8 days).
+  const signed = {};
+  try {
+    const guids = [...new Set(rows.map((r) => (Array.isArray(r.facet) ? r.facet[0] : r.caseGUID)).filter(Boolean))];
+    if (guids.length) {
+      const sr = await runIn(app, `
+        SELECT filter(count(*), WHERE actionName = 'signatureCompleted') AS signed FROM PageAction
+        WHERE appName = '${esc(app.name)}' AND caseGUID IN (${guids.map((g) => `'${esc(g)}'`).join(', ')})
+        FACET caseGUID LIMIT MAX SINCE 8 days ago`);
+      sr.forEach((r) => {
+        const g = Array.isArray(r.facet) ? r.facet[0] : r.caseGUID || r.facet;
+        if (g && (r.signed || 0) > 0) signed[g] = true;
+      });
+    }
+  } catch (e) {
+    // no status
   }
   // The same case can come back more than once: its first events are logged with the caseGUID but
   // before the case number is known (an empty caseId). Merge by caseGUID so a case is listed once.
@@ -261,6 +298,8 @@ export async function fetchSessionCases({ app, session, window }) {
       last: 0,
       temp: /^TEMPID/i.test(caseGUID),
       problems: problems[caseGUID] || null,
+      signed: Boolean(signed[caseGUID]),
+      lastScreen: (problems[caseGUID] && problems[caseGUID].lastScreen) || '',
     });
     c.caseId = c.caseId || f[1] || '';
     c.events += r.events || 0;
@@ -278,31 +317,45 @@ export async function fetchSessionCases({ app, session, window }) {
 const TEMP_JOIN_GAP_MS = 5 * 60 * 1000;
 
 /**
- * An application starts a case under a temporary ID and gets the real case number a little later in the
- * same flow, so the temporary ID that directly precedes a real case is folded into it: one entry covering
+ * An application starts a case under a temporary ID (sometimes several in a row) and gets the real case number a
+ * little later in the same flow, so the temporary IDs that directly precede a real case are folded into it: one entry covering
  * both, with `guids` listing every caseGUID it stands for (the real one first) and `startedAsTemp` set.
  * A temporary ID with no real case after it stays on its own.
  */
-export function mergeTempCases(sorted) {
+function mergeTempCases(sorted) {
   const out = [];
-  for (let i = 0; i < sorted.length; i++) {
-    const c = sorted[i];
-    const next = sorted[i + 1];
-    if (c.temp && next && !next.temp && next.first - c.last <= TEMP_JOIN_GAP_MS) {
-      out.push({
-        ...next,
-        guids: [next.caseGUID, ...c.guids],
-        events: next.events + c.events,
-        first: Math.min(c.first, next.first),
-        last: Math.max(c.last, next.last),
-        startedAsTemp: true,
-        problems: addProblems(c.problems, next.problems),
-      });
-      i++;
-    } else {
-      out.push(c);
+  let pending = []; // temporary IDs in a row, waiting to see whether a real case follows
+  const flush = () => {
+    out.push(...pending);
+    pending = [];
+  };
+  sorted.forEach((c) => {
+    const gapFromLast = pending.length ? c.first - pending[pending.length - 1].last : 0;
+    if (pending.length && gapFromLast > TEMP_JOIN_GAP_MS) flush(); // too far apart to be the same flow
+    if (c.temp) {
+      pending.push(c);
+      return;
     }
-  }
+    if (!pending.length) {
+      out.push(c);
+      return;
+    }
+    // one or several temporary IDs in a row, then the real case: they are all that one case
+    const temps = pending;
+    pending = [];
+    out.push({
+      ...c,
+      guids: [c.caseGUID, ...temps.flatMap((t) => t.guids)],
+      events: c.events + temps.reduce((n, t) => n + t.events, 0),
+      first: Math.min(c.first, ...temps.map((t) => t.first)),
+      last: Math.max(c.last, ...temps.map((t) => t.last)),
+      startedAsTemp: true,
+      signed: c.signed || temps.some((t) => t.signed),
+      lastScreen: c.lastScreen || temps.map((t) => t.lastScreen).filter(Boolean).pop() || '',
+      problems: temps.reduce((acc, t) => addProblems(t.problems, acc), c.problems),
+    });
+  });
+  flush();
   return out;
 }
 
@@ -312,5 +365,7 @@ function addProblems(a, b) {
     errors: a.errors + b.errors,
     failedRequests: a.failedRequests + b.failedRequests,
     slowLoads: a.slowLoads + b.slowLoads,
+    deadClicks: (a.deadClicks || 0) + (b.deadClicks || 0),
+    rageClicks: (a.rageClicks || 0) + (b.rageClicks || 0),
   };
 }

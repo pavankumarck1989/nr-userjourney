@@ -11,6 +11,18 @@ export function formatDuration(ms) {
   return parts.join(' ');
 }
 
+/** A short length for a table cell: "3 h 51 m" (no seconds once it is an hour or more), "8 m 12 s", "40 s". */
+export function formatCompact(ms) {
+  if (!ms || ms < 1000) return '< 1 s';
+  const total = Math.round(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h) return m ? `${h} h ${m} m` : `${h} h`;
+  if (m) return s ? `${m} m ${s} s` : `${m} m`;
+  return `${s} s`;
+}
+
 export function formatStart(ts) {
   if (!ts) return '';
   return new Date(ts).toLocaleString(undefined, {

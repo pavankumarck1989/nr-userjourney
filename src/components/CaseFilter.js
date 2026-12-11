@@ -1,4 +1,5 @@
 import React from 'react';
+import CaseStatus from './CaseStatus';
 
 /** The label for one case of the session: its number, or a note that it had none yet. */
 function caseLabel(c) {
@@ -13,6 +14,8 @@ const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many |
 function Problems({ p }) {
   if (!p) return <span className="sd-muted">—</span>;
   const items = [
+    p.deadClicks > 0 && ['dead', plural(p.deadClicks, 'dead click')],
+    p.rageClicks > 0 && ['rage', plural(p.rageClicks, 'rage click')],
     p.errors > 0 && ['bad', plural(p.errors, 'error')],
     p.failedRequests > 0 && ['bad', plural(p.failedRequests, 'failed request')],
     p.slowLoads > 0 && ['warn', plural(p.slowLoads, 'slow load')],
@@ -40,7 +43,7 @@ function CaseFilter({ cases, selected, onChange, busy }) {
         : [...selected.filter((g) => !c.guids.includes(g)), ...c.guids]
     );
   const shownCount = cases.filter(isOn).length;
-  const flagged = cases.filter((c) => c.problems && (c.problems.errors || c.problems.failedRequests || c.problems.slowLoads)).length;
+  const flagged = cases.filter((c) => c.problems && (c.problems.errors || c.problems.failedRequests || c.problems.slowLoads || c.problems.deadClicks || c.problems.rageClicks)).length;
   return (
     <div className="sd-casefilter">
       <div className="sd-casefilter__head">
@@ -62,6 +65,7 @@ function CaseFilter({ cases, selected, onChange, busy }) {
           <tr>
             <th aria-label="Selected" />
             <th>Case</th>
+            <th>Status</th>
             <th>When</th>
             <th>Events</th>
             <th>Problems</th>
@@ -90,6 +94,9 @@ function CaseFilter({ cases, selected, onChange, busy }) {
                     {caseLabel(c)}
                   </button>
                   {c.startedAsTemp && <span className="sd-muted sd-small"> · started under a temporary ID</span>}
+                </td>
+                <td>
+                  <CaseStatus c={c} />
                 </td>
                 <td className="sd-muted">
                   {time(c.first)} to {time(c.last)}
