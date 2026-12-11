@@ -13,6 +13,7 @@ const formatLoad = (ms) => (ms != null && ms >= 0 && ms < 50 ? 'instant' : rawLo
 
 export default function CaseSummary({ findings, a, baseline, session, onJumpTs, sessionInfo, onOpenSession }) {
   const [onlySlow, setOnlySlow] = React.useState(false); // only screens slower than their normal range
+  const [tab, setTab] = React.useState('screens'); // which of the three detail tables is shown
   const [order, setOrder] = React.useState('seen'); // 'seen' = first-seen order, 'worst' = slowest vs normal first
   const maxAvg = Math.max(1, ...a.screens.map((s) => (s.visits ? s.sumMs / s.visits : 0)));
   const slow = a.slowest[0];
@@ -20,6 +21,12 @@ export default function CaseSummary({ findings, a, baseline, session, onJumpTs, 
   const firstStart = Math.min(...a.sessions.map((x) => (sessionInfo && sessionInfo[x.session] ? sessionInfo[x.session].startedAt : x.first)));
   const hasOnScreen = a.screens.some((s) => s.onScreenN > 0);
   const hasReq = a.requests > 0;
+  const tabList = [
+    ['screens', 'Screen by screen'],
+    ...(a.slowest.length > 0 ? [['slowest', 'Slowest screen loads']] : []),
+    ...(a.modules.length > 0 ? [['modules', 'Requests by Unqork module / API']] : []),
+  ];
+  const shownTab = tabList.some(([k]) => k === tab) ? tab : 'screens';
   const nameOf = (v) => humanize(String(v || '')) || '—';
 
   // How many times slower than typical the screen's slowest load was (null when there is no baseline).
@@ -111,9 +118,22 @@ export default function CaseSummary({ findings, a, baseline, session, onJumpTs, 
         )}
       </div>
 
-      <div className="sd-section">
-        Screen by screen
+      <div className="sd-tabs sd-tabs--sub" role="tablist">
+        {tabList.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={shownTab === key}
+            className={`sd-tabbtn ${shownTab === key ? 'sd-tabbtn--on' : ''}`}
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
+      {shownTab === 'screens' && (
+        <>
       <div className="sd-filterbar" style={{ marginBottom: 6 }}>
         <span className="sd-speed">
           <button
@@ -237,9 +257,11 @@ export default function CaseSummary({ findings, a, baseline, session, onJumpTs, 
         </table>
       </div>
 
-      {a.slowest.length > 0 && (
+        </>
+      )}
+
+      {shownTab === 'slowest' && (
         <>
-          <div className="sd-section sd-section--gap">Slowest screen loads</div>
           <div className="sd-muted sd-small" style={{ marginBottom: 6 }}>
             The five slowest screen loads in this case, each compared with that screen's normal range.
           </div>
@@ -283,9 +305,8 @@ export default function CaseSummary({ findings, a, baseline, session, onJumpTs, 
         </>
       )}
 
-      {a.modules.length > 0 && (
+      {shownTab === 'modules' && (
         <>
-          <div className="sd-section sd-section--gap">Requests by Unqork module / API</div>
           <div className="sd-muted sd-small" style={{ marginBottom: 6 }}>
             Calls the application made to Unqork modules and APIs during the case, slowest first.
           </div>

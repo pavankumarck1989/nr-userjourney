@@ -259,7 +259,7 @@ class SessionDetail extends React.Component {
   /** Plain-text hand-off for a ticket: who, when, and what stands out. */
   summary = () => {
     const { data, journey, findings, caseOptions, selectedCases } = this.state;
-    const shown = caseOptions.filter((c) => selectedCases.includes(c.caseGUID));
+    const shown = caseOptions.filter((c) => c.guids.some((g) => selectedCases.includes(g)));
     return summaryText({
       app: this.app(),
       casesShown: shown.length ? shown.map((c) => c.caseId || c.caseGUID) : null,
@@ -393,6 +393,9 @@ class SessionDetail extends React.Component {
               traceIds={data.meta.traceIds}
               caseScope={this.props.caseScope === 'session' ? 'session' : 'case'}
               pinnedCase={this.state.selectedCases[0] || ''}
+              cases={this.state.caseOptions}
+              onPickCase={this.selectCases}
+              busy={this.state.reloading}
             />
             </div>
           </div>

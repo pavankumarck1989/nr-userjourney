@@ -56,6 +56,24 @@ function Fact({ label, value }) {
   );
 }
 
+/** Permalink to an entity in New Relic One, on the same site (US or EU) the Nerdpack is running in. */
+function entityUrl(guid) {
+  const origins = (window.location && window.location.ancestorOrigins) || [];
+  const nr = Array.from(origins).find((o) => /^https:\/\/one(\.eu)?\.newrelic\.com$/.test(o));
+  return `${nr || 'https://one.newrelic.com'}/redirect/entity/${encodeURIComponent(guid)}`;
+}
+
+/** A page address as a real link (http/https only, opens in a new tab); anything else stays text. */
+function PageLink({ url }) {
+  if (!url) return null;
+  if (!/^https?:\/\//i.test(url)) return url;
+  return (
+    <a className="sd-link" href={url} target="_blank" rel="noopener noreferrer">
+      {url}
+    </a>
+  );
+}
+
 function CopyIconButton({ text, label }) {
   return (
     <button
@@ -303,7 +321,7 @@ export default class DetailPanel extends React.PureComponent {
         <div className="sd-facts">
           <Fact label="Class" value={e.errorClass} />
           <Fact label="Screen" value={visit && humanize(visit.screen)} />
-          <Fact label="Page" value={e.pageUrl} />
+          <Fact label="Page" value={e.pageUrl ? <PageLink url={e.pageUrl} /> : null} />
           <Fact label="Stack hash" value={e.stackHash} />
         </div>
         <pre className="sd-stack">{e.stackTrace || 'No stack trace captured.'}</pre>
@@ -382,7 +400,20 @@ export default class DetailPanel extends React.PureComponent {
         </div>
         <div className="sd-appline">
           <div className="sd-appline__label">Application</div>
-          <div className="sd-appline__value">{attrs.appName || this.props.app.name}</div>
+          {this.props.app.guid ? (
+            <a
+              className="sd-link sd-appline__value"
+              href={entityUrl(this.props.app.guid)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {attrs.appName || this.props.app.name}
+            </a>
+          ) : (
+            <div className="sd-appline__value sd-appline__value--plain">
+              {attrs.appName || this.props.app.name}
+            </div>
+          )}
         </div>
       </>
     );

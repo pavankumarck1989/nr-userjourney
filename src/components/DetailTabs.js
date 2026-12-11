@@ -427,7 +427,7 @@ export default class DetailTabs extends React.PureComponent {
   }
 
   render() {
-    const { journey, currentIndex, onJumpTs, selected, onSelect, app, session, window, traceIds, meta, baseline, findings, caseScope, pinnedCase } =
+    const { journey, currentIndex, onJumpTs, selected, onSelect, app, session, window, traceIds, meta, baseline, findings, caseScope, pinnedCase, cases, onPickCase, busy } =
       this.props;
     const { tab } = this.state;
     const tabs = [
@@ -496,6 +496,9 @@ export default class DetailTabs extends React.PureComponent {
             onJumpTs={onJumpTs}
             startSessionOnly={caseScope === 'session'}
             pinnedCase={pinnedCase}
+            cases={cases}
+            onPickCase={onPickCase}
+            busy={busy}
           />
         )}
       </div>

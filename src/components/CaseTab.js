@@ -31,14 +31,48 @@ class CaseTab extends React.Component {
     this.load();
   }
 
+  /** The case to show: the one selected for the page (top or this tab), else the session's latest. */
+  wanted() {
+    return this.props.pinnedCase || '';
+  }
+
   componentDidUpdate(prev) {
-    if (
-      JSON.stringify(prev.timeRange) !== JSON.stringify(this.props.timeRange) ||
-      prev.pinnedCase !== this.props.pinnedCase
-    ) {
+    if (JSON.stringify(prev.timeRange) !== JSON.stringify(this.props.timeRange) || prev.pinnedCase !== this.props.pinnedCase) {
       this.setState({ rows: null, sessionInfo: null });
       this.load();
     }
+  }
+
+  /** Which cases of this session can be shown here, one chip each; the one on screen is highlighted. */
+  renderPicker() {
+    const { cases, onPickCase, busy } = this.props;
+    if (!cases || cases.length < 2) return null;
+    const shown = this.state.caseGUID;
+    const wanted = this.wanted();
+    const label = (c) => (c.temp ? 'Temporary ID' : c.caseId || c.caseGUID);
+    return (
+      <div className="sd-casepick">
+        <span className="sd-casepick__title">Case</span>
+        {cases.map((c) => {
+          const on = c.guids.includes(wanted || shown);
+          return (
+            <button
+              key={c.caseGUID}
+              type="button"
+              className={`sd-btn sd-btn--small ${on ? 'sd-btn--on' : ''}`}
+              aria-pressed={on}
+              disabled={busy}
+              onClick={() => (!wanted || !on) && onPickCase(c.guids)}
+              title={`${c.events.toLocaleString()} events`}
+            >
+              {label(c)}
+              {c.problems && (c.problems.errors || c.problems.failedRequests || c.problems.slowLoads) ? ' ⚠' : ''}
+            </button>
+          );
+        })}
+        {!wanted && <span className="sd-muted sd-small">Showing the session's latest case. Pick a case to show only that case across the whole page.</span>}
+      </div>
+    );
   }
 
   componentWillUnmount() {
@@ -46,7 +80,8 @@ class CaseTab extends React.Component {
   }
 
   async load() {
-    const { app, session, window, timeRange, pinnedCase } = this.props;
+    const { app, session, window, timeRange } = this.props;
+    const pinnedCase = this.wanted();
     this.gen = (this.gen || 0) + 1;
     const gen = this.gen;
     try {
@@ -143,8 +178,20 @@ class CaseTab extends React.Component {
   render() {
     const { journey, onJumpTs, session } = this.props;
     const { rows, error, lookup, view, sessionOnly, caseGUID, caseId, bounds, sessionInfo } = this.state;
-    if (rows == null) return <div className="sd-tabbody sd-muted">Loading case view…</div>;
-    if (error) return <div className="sd-tabbody sd-bad">Could not load the case view: {error}</div>;
+    if (rows == null)
+      return (
+        <div className="sd-tabbody">
+          {this.renderPicker()}
+          <div className="sd-muted">Loading case view…</div>
+        </div>
+      );
+    if (error)
+      return (
+        <div className="sd-tabbody">
+          {this.renderPicker()}
+          <div className="sd-bad">Could not load the case view: {error}</div>
+        </div>
+      );
 
     const c = this.analyse();
     const sessionCount = new Set(rows.map((r) => r.session)).size;
@@ -153,6 +200,7 @@ class CaseTab extends React.Component {
 
     return (
       <div className="sd-tabbody">
+        {this.renderPicker()}
         <div className="sd-muted sd-small" style={{ marginBottom: 8 }}>
           {caseGUID
             ? `Case ${caseId || ''} · ${caseGUID} · ${rows.length} events in ${sessionCount} session${

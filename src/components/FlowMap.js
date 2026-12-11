@@ -15,14 +15,10 @@ const VIEWS = [
 function FlowMap({ pos, stepsAreLoads, ...rest }) {
   const steps = rest.visits.length;
   const distinct = new Set(rest.visits.map((v) => v.screen)).size;
-  // Few distinct screens but many steps (e.g. one page loaded again and again): a graph or a
-  // swim-lane has almost nothing to draw, so start on the timeline. Many screens crowd the
-  // graph, so start on Lanes for those.
-  // (only for applications that send no screen names; apps with navigationLog keep their usual default)
+  // Always open on the Map. When an application sends no screen names and a page is loaded again and
+  // again, the map has little to draw, so the note below offers the Trace timeline instead.
   const fewScreens = Boolean(stepsAreLoads) && distinct <= 2 && steps >= 4;
-  const [view, setView] = React.useState(() =>
-    fewScreens ? 'trace' : distinct > 12 ? 'lanes' : 'map'
-  );
+  const [view, setView] = React.useState('map');
   const { View } = VIEWS.find((v) => v.id === view);
   return (
     <>

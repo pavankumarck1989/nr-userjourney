@@ -651,6 +651,7 @@
 
 .sd-link {
   display: inline;
+  text-decoration: none;
   padding: 0;
   border: 0;
   background: transparent;
@@ -765,6 +766,8 @@
 
   &__label { font-size: 13px; font-weight: 600; }
   &__value { font-size: 14px; color: var(--sd-blue); }
+  &__value--plain { color: inherit; }
+  button.sd-appline__value { font-size: 14px; }
 }
 
 .sd-iconbtn {
@@ -780,6 +783,26 @@
 
 .sd-tabs--inner { background: transparent; }
 .sd-tabs--panel .sd-tabbtn { padding: 8px 14px; }
+
+// tabs inside the Case summary: a plain underline row, with room before the table below it
+.sd-tabs--sub {
+  gap: 4px;
+  margin: 16px 0 12px;
+  background: transparent;
+
+  .sd-tabbtn {
+    height: auto;
+    min-height: 0;
+    padding: 8px 14px;
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    line-height: 1.4;
+
+    &:hover { background: var(--sd-hover); }
+    &--on, &--on:hover { background: transparent; }
+  }
+}
 
 .sd-json {
   font-family: monospace;
@@ -1376,8 +1399,35 @@
   border-radius: 6px;
   font-size: 12px;
 
-  &__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
-  &__title { font-weight: 600; }
-  .sd-check { margin: 0; }
+  &__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-bottom: 8px; }
+  &__title { font-weight: 600; font-size: 13px; }
+  &__table {
+    width: 100%;
+    border-collapse: collapse;
+    th { text-align: left; font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--sd-line); }
+    td { padding: 5px 8px; border-bottom: 1px solid var(--sd-line); vertical-align: middle; }
+    tr:last-child td { border-bottom: 0; }
+    th:first-child, td:first-child { width: 28px; }
+  }
+  &__row--on td { background: rgba(29, 139, 240, 0.12); }
+}
+.sd-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  &--bad { background: rgba(229, 72, 77, 0.16); color: var(--sd-red); }
+  &--warn { background: rgba(240, 160, 32, 0.18); color: var(--sd-amber); }
+  &--ok { background: rgba(60, 180, 100, 0.15); color: var(--sd-green, #3cb464); }
 }
 .sd-reloading { opacity: 0.5; pointer-events: none; transition: opacity 0.15s; }
+
+.sd-casepick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 10px;
+  &__title { font-weight: 600; font-size: 13px; margin-right: 4px; }
+}

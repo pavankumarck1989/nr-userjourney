@@ -181,6 +181,9 @@ export function fetchBaseline({ app }) {
   return promise;
 }
 
+/** A screen load this slow (ms) is counted as a slow load in the case picker. */
+const SLOW_LOAD_MS = 2000;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -222,6 +225,27 @@ export async function fetchSessionCases({ app, session, window }) {
     WHERE appName = '${esc(app.name)}' AND session = '${esc(session)}' AND caseGUID IS NOT NULL AND caseGUID != ''
     FACET caseGUID, caseId LIMIT 50
     SINCE ${Math.floor(window.fromMs / 1000)} UNTIL ${Math.ceil(window.toMs / 1000)}`);
+  // What went wrong in each case, so the picker can say which ones are worth opening. Every event type
+  // carries caseGUID. A failure here only drops the badges; the list still works.
+  const masked = `'${esc(MASKED_ERROR_MESSAGE)}'`;
+  const problems = {};
+  try {
+    const pr = await runIn(app, `
+      SELECT
+        filter(count(*), WHERE eventType() = 'JavaScriptError' AND errorMessage != ${masked}) AS errors,
+        filter(count(*), WHERE eventType() = 'AjaxRequest' AND (httpResponseCode >= 400 OR httpResponseCode = 0)) AS failedRequests,
+        filter(count(*), WHERE eventType() = 'PageAction' AND actionName = 'navigationLog' AND transitionDurationMs >= ${SLOW_LOAD_MS}) AS slowLoads
+      FROM PageAction, JavaScriptError, AjaxRequest
+      WHERE appName = '${esc(app.name)}' AND session = '${esc(session)}' AND caseGUID IS NOT NULL AND caseGUID != ''
+      FACET caseGUID LIMIT 50
+      SINCE ${Math.floor(window.fromMs / 1000)} UNTIL ${Math.ceil(window.toMs / 1000)}`);
+    pr.forEach((r) => {
+      const g = Array.isArray(r.facet) ? r.facet[0] : r.caseGUID || r.facet;
+      if (g) problems[g] = { errors: r.errors || 0, failedRequests: r.failedRequests || 0, slowLoads: r.slowLoads || 0 };
+    });
+  } catch (e) {
+    // no badges
+  }
   // The same case can come back more than once: its first events are logged with the caseGUID but
   // before the case number is known (an empty caseId). Merge by caseGUID so a case is listed once.
   const byGuid = {};
@@ -236,11 +260,57 @@ export async function fetchSessionCases({ app, session, window }) {
       first: Infinity,
       last: 0,
       temp: /^TEMPID/i.test(caseGUID),
+      problems: problems[caseGUID] || null,
     });
     c.caseId = c.caseId || f[1] || '';
     c.events += r.events || 0;
     c.first = Math.min(c.first, r.first);
     c.last = Math.max(c.last, r.last);
   });
-  return Object.values(byGuid).sort((a, b) => a.first - b.first);
+  const sorted = Object.values(byGuid).sort((a, b) => a.first - b.first);
+  sorted.forEach((c) => {
+    c.guids = [c.caseGUID];
+  });
+  return mergeTempCases(sorted);
+}
+
+/** A temporary ID this close before a real case number is taken as the start of that same case. */
+const TEMP_JOIN_GAP_MS = 5 * 60 * 1000;
+
+/**
+ * An application starts a case under a temporary ID and gets the real case number a little later in the
+ * same flow, so the temporary ID that directly precedes a real case is folded into it: one entry covering
+ * both, with `guids` listing every caseGUID it stands for (the real one first) and `startedAsTemp` set.
+ * A temporary ID with no real case after it stays on its own.
+ */
+export function mergeTempCases(sorted) {
+  const out = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const c = sorted[i];
+    const next = sorted[i + 1];
+    if (c.temp && next && !next.temp && next.first - c.last <= TEMP_JOIN_GAP_MS) {
+      out.push({
+        ...next,
+        guids: [next.caseGUID, ...c.guids],
+        events: next.events + c.events,
+        first: Math.min(c.first, next.first),
+        last: Math.max(c.last, next.last),
+        startedAsTemp: true,
+        problems: addProblems(c.problems, next.problems),
+      });
+      i++;
+    } else {
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+function addProblems(a, b) {
+  if (!a || !b) return a || b || null;
+  return {
+    errors: a.errors + b.errors,
+    failedRequests: a.failedRequests + b.failedRequests,
+    slowLoads: a.slowLoads + b.slowLoads,
+  };
 }

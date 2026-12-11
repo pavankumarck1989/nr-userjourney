@@ -1,7 +1,9 @@
 import React from 'react';
 import {
   PlatformStateContext,
+  NerdletStateContext,
   navigation,
+  nerdlet,
   Spinner,
   TextField,
   Select,
@@ -119,7 +121,8 @@ function errorLevel(real) {
 }
 
 /** Start on the account used last (if it is still configured), otherwise the first one. */
-function initialAccountId() {
+function initialAccountId(fromUrl) {
+  if (fromUrl && ACCOUNT_LIST.some((a) => a.id === Number(fromUrl))) return Number(fromUrl);
   let saved = null;
   try {
     saved = Number(window.localStorage.getItem('uj.account'));
@@ -134,7 +137,7 @@ class HomeNerdlet extends React.Component {
   state = {
     loading: true,
     error: null,
-    accountId: initialAccountId(),
+    accountId: initialAccountId(this.props.urlAccountId),
     apps: null,
     app: null,
     hasNavLog: null, // unknown until checked
@@ -208,6 +211,15 @@ class HomeNerdlet extends React.Component {
         lastUsed = null;
       }
       this.setState({ apps, lastUsed, loading: app ? this.state.loading : false });
+      // Coming back from a session (or a reload) the page is rebuilt: reopen the application that was chosen
+      // instead of the application picker. Only once, and only for the account it was chosen in.
+      if (!app && !this.restored && this.props.urlAppName && accountId === this.state.accountId) {
+        this.restored = true;
+        if (apps.some((a) => a.name === this.props.urlAppName)) {
+          this.selectApp(this.props.urlAppName, apps);
+          return;
+        }
+      }
       if (app) {
         this.loadRoles(app, timeRange);
         this.loadNavSupport(app);
@@ -240,9 +252,16 @@ class HomeNerdlet extends React.Component {
     }
   }
 
-  selectApp = (name) => {
-    const app = this.state.apps.find((a) => a.name === name);
+  selectApp = (name, list = this.state.apps) => {
+    const app = list.find((a) => a.name === name);
     if (!app) return;
+    this.restored = true;
+    // kept in the page address, so closing a session lands back on this application's overview
+    try {
+      nerdlet.setUrlState({ appName: name, accountId: app.accountId });
+    } catch (e) {
+      // not running inside the platform
+    }
     try {
       window.localStorage.setItem(`uj.app.${app.accountId}`, name);
     } catch (e) {
@@ -278,6 +297,12 @@ class HomeNerdlet extends React.Component {
     this.requestId += 1;
     this.appsRequestId += 1;
     this.lastKey = null;
+    this.restored = true;
+    try {
+      nerdlet.setUrlState({ appName: null, accountId });
+    } catch (e) {
+      // not running inside the platform
+    }
     this.setState({
       accountId,
       apps: null,
@@ -810,7 +835,17 @@ class HomeNerdlet extends React.Component {
 export default function HomeWithTimeRange() {
   return (
     <PlatformStateContext.Consumer>
-      {({ timeRange }) => <HomeNerdlet timeRange={timeRange} />}
+      {({ timeRange }) => (
+        <NerdletStateContext.Consumer>
+          {(urlState) => (
+            <HomeNerdlet
+              timeRange={timeRange}
+              urlAppName={(urlState && urlState.appName) || ''}
+              urlAccountId={urlState && urlState.accountId}
+            />
+          )}
+        </NerdletStateContext.Consumer>
+      )}
     </PlatformStateContext.Consumer>
   );
 }
