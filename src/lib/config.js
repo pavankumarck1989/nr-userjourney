@@ -21,7 +21,7 @@ export const accountName = (id) => {
 
 // Only browser applications whose name contains this text are offered
 // (case-insensitive). Leave empty to list every browser app in the account.
-export const APP_NAME_FILTER = 'Unqork';
+export const APP_NAME_FILTER = 'UPX Unqork';
 
 // A session counts as "active" if its last event is newer than this.
 export const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
