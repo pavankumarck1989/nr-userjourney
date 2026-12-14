@@ -425,11 +425,11 @@
 .uj-billboard {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 14px;
 
   &__tile {
-    padding: 20px 24px;
+    padding: 10px 16px 12px;
     border: 1px solid var(--uj-line);
     border-left-width: 6px;
     border-radius: 8px;
@@ -453,7 +453,7 @@
   }
 
   &__label {
-    font-size: 14px;
+    font-size: 12px;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -461,15 +461,67 @@
   }
 
   &__value {
-    font-size: 56px;
+    font-size: 40px;
     font-weight: 700;
-    line-height: 1.15;
-    margin: 6px 0;
+    line-height: 1.1;
+    margin: 2px 0;
   }
 
   &__sub {
-    font-size: 13px;
+    font-size: 12px;
     opacity: 0.7;
+  }
+
+  // one-line plain-language reading of the number, under it
+  &__note {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  // proportional split behind the number
+  &__bar {
+    display: flex;
+    gap: 2px;
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--uj-line-soft);
+    margin: 0 0 7px;
+  }
+
+  &__seg {
+    min-width: 4px;
+
+    &--good { background: var(--uj-green); }
+    &--earlier { background: var(--uj-blue); }
+    &--bad { background: var(--uj-red); }
+    &--idle { background: var(--uj-line); }
+  }
+
+  // the parts of a split side by side, wrapping only when the tile is narrow
+  &__legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 14px;
+    font-size: 12px;
+    line-height: 1.4;
+
+    li { display: flex; align-items: baseline; gap: 5px; }
+    b { font-size: 13px; font-variant-numeric: tabular-nums; }
+  }
+
+  &__dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    min-width: 0;
+    align-self: center;
   }
 }
 

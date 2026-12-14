@@ -18,7 +18,7 @@ import { fetchApps, fetchCases, fetchHasNavLog, fetchRoles, fetchSessions, fetch
 import DeviceIcons from '../../src/components/DeviceIcons';
 import RankedCard from '../../src/components/RankedCard';
 import { describeSession } from '../../src/lib/summary';
-import { formatCompact, formatDuration, formatStart, median } from '../../src/lib/format';
+import { formatCompact, formatDuration, formatRange, formatStart, formatTight, median } from '../../src/lib/format';
 import {
   ACCOUNT_LIST,
   ACTIVE_WINDOW_MS,
@@ -202,11 +202,47 @@ function Kpi({ label, value, sub, tone }) {
   );
 }
 
-function Billboard({ label, value, sub, tone }) {
+/**
+ * One headline number. `parts` ([{ n, text, kind }]) draws a proportional bar and a legend row for each part,
+ * so the split behind the number (signed or not, new or earlier, with errors or without) reads at a glance;
+ * `sub` is plain text for tiles that have no split.
+ */
+function Billboard({ label, value, sub, tone, parts, facts, note, hint }) {
+  const total = parts ? parts.reduce((t, p) => t + p.n, 0) : 0;
   return (
-    <div className={`uj-billboard__tile ${tone ? `uj-billboard__tile--${tone}` : ''}`}>
+    <div className={`uj-billboard__tile ${tone ? `uj-billboard__tile--${tone}` : ''}`} title={hint}>
       <div className="uj-billboard__label">{label}</div>
       <div className="uj-billboard__value">{value}</div>
+      {note && <div className="uj-billboard__note">{note}</div>}
+      {parts && (
+        <>
+          <div className="uj-billboard__bar" aria-hidden="true">
+            {total > 0 &&
+              parts
+                .filter((p) => p.n > 0)
+                .map((p) => (
+                  <span key={p.text} className={`uj-billboard__seg uj-billboard__seg--${p.kind}`} style={{ flexGrow: p.n }} />
+                ))}
+          </div>
+          <ul className="uj-billboard__legend">
+            {parts.map((p) => (
+              <li key={p.text}>
+                <span className={`uj-billboard__dot uj-billboard__seg--${p.kind}`} aria-hidden="true" />
+                <b>{p.n.toLocaleString()}</b> {p.text}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {facts && (
+        <ul className="uj-billboard__legend uj-billboard__legend--facts">
+          {facts.map((f) => (
+            <li key={f.text}>
+              <b>{f.n}</b> {f.text}
+            </li>
+          ))}
+        </ul>
+      )}
       {sub && <div className="uj-billboard__sub">{sub}</div>}
     </div>
   );
@@ -623,37 +659,76 @@ class HomeNerdlet extends React.Component {
       return <div className="uj-banner">Case figures could not be loaded.</div>;
     }
     if (!cases.length) return null;
-    const done = cases.filter((c) => c.completed);
-    const open = cases.length - done.length;
-    const pct = (n) => Math.round((n / cases.length) * 100);
+    const worked = cases.length;
+    const created = cases.filter((c) => c.created);
+    const n = (v) => v.toLocaleString();
+    // Every case signed in the range, and how many of those were also created in it. The rest were
+    // created before the range (for example yesterday's case signed today).
+    const signed = cases.filter((c) => c.completed);
+    const newSigned = created.filter((c) => c.completed);
+    const earlierSigned = signed.length - newSigned.length;
+    const open = created.length - newSigned.length;
+    const pct = created.length ? Math.round((newSigned.length / created.length) * 100) : 0;
     const withReal = cases.filter((c) => c.realErrors > 0).length;
-    const toSign = done.map((c) => c.signedAt - c.startedAt).filter((d) => d >= 0);
-    const first = Math.min(...cases.map((c) => c.startedAt));
-    const last = Math.max(...cases.map((c) => c.endedAt));
+    // a signature stamped just before its case's handoff (clock order) counts as instant rather than being dropped,
+    // so the number of cases behind the median is always the number of new cases signed
+    const toSign = newSigned.map((c) => Math.max(0, c.signedAt - c.createdAt));
+    const fastest = toSign.reduce((m, d) => Math.min(m, d), Infinity);
+    const slowest = toSign.reduce((m, d) => Math.max(m, d), 0);
 
     return (
       <div className="uj-billboard">
         <Billboard
           label="Cases created"
-          value={cases.length.toLocaleString()}
-          sub={`${open.toLocaleString()} in progress · ${formatStart(first)} – ${formatStart(last)}`}
+          value={n(created.length)}
+          hint="New applications started in this period: a case that was first started here and given its case number, not one that was only opened. Signed means signed within this period; a case signed just after it ends shows as not yet signed."
+          note="new applications started"
+          parts={
+            created.length
+              ? [
+                  { n: newSigned.length, text: `signed (${pct}%)`, kind: 'good' },
+                  { n: open, text: 'not yet signed', kind: 'idle' },
+                ]
+              : null
+          }
+          sub={created.length ? null : `${n(worked)} cases worked on, none started in this period`}
         />
         <Billboard
-          label="Cases completed"
-          value={done.length.toLocaleString()}
-          sub={`${pct(done.length)}% signed`}
+          label="Cases signed"
+          value={n(signed.length)}
           tone="good"
+          hint="Every case signed in this period, whenever it was started. New: started in this period. Earlier: started before it (for example yesterday's case signed today)."
+          note="all applications signed"
+          parts={[
+            { n: newSigned.length, text: 'started this period', kind: 'good' },
+            { n: earlierSigned, text: 'started earlier', kind: 'earlier' },
+          ]}
         />
         <Billboard
           label="Median time to sign"
-          value={toSign.length ? formatDuration(median(toSign)) : '—'}
-          sub="case start to signature"
+          value={toSign.length ? formatTight(median(toSign)) : '—'}
+          hint="Typical time from a case being started to its signature, for new cases signed in this period. Half were faster, half slower."
+          note={toSign.length ? `start to signature, across ${n(toSign.length)} new case${toSign.length === 1 ? '' : 's'}` : 'start to signature'}
+          facts={
+            toSign.length
+              ? [
+                  { n: formatTight(fastest), text: 'fastest' },
+                  { n: formatTight(slowest), text: 'slowest' },
+                ]
+              : null
+          }
+          sub={toSign.length ? null : 'no new case signed yet'}
         />
         <Billboard
           label="Cases with real errors"
-          value={withReal.toLocaleString()}
-          sub={`${pct(withReal)}% of cases`}
+          value={n(withReal)}
           tone={withReal ? 'bad' : undefined}
+          hint="Cases worked on in this period (new or earlier) in which at least one real browser error occurred. Masked cross-origin 'Script error.' entries are not counted."
+          note={`of ${n(worked)} cases worked on (${Math.round((withReal / worked) * 100)}%)`}
+          parts={[
+            { n: withReal, text: 'had errors', kind: 'bad' },
+            { n: worked - withReal, text: 'no errors', kind: 'idle' },
+          ]}
         />
       </div>
     );
@@ -1037,7 +1112,7 @@ class HomeNerdlet extends React.Component {
         <div className="uj-heading">
           <div className="uj-subtitle">
             {ACCOUNT_LIST.length > 1 ? `${accountName(app.accountId)} · ` : ''}
-            {app.name} · click a session to open its journey
+            {app.name} · {formatRange(this.props.timeRange)} · click a session to open its journey
           </div>
         </div>
         {!this.state.loading && !this.state.error && this.renderCaseKpis()}

@@ -77,11 +77,52 @@ export async function fetchSessions({ app, timeRange, userRole, userId }) {
   return sessions;
 }
 
+// A new case is created when the application moves on from this screen (where it is first started under a
+// temporary ID) and receives its real caseGUID. Cases first seen anywhere else were opened, not created.
+const NEW_CASE_FROM_SCREEN = 'applicationTypeAndParties';
+// A creation is the case's first real-GUID event, so it must come this soon after the case's first event.
+const NEW_CASE_GRACE_MS = 2 * 60 * 1000;
+const NEW_CASE_LOOKBACK_MS = 8 * 24 * 60 * 60 * 1000; // data is kept for 8 days
+const NEW_CASE_CHUNK = 100;
+
 /**
- * One row per case (caseGUID) in the time range: when it started and ended, its real errors, and
- * whether it was completed. A case counts as completed once it has a `signatureCompleted` event
- * (the user signed the application). Temporary cases (caseGUID starting with TEMPID, logged before
- * a case number exists) are left out, so each real case is counted once.
+ * The first event ever stored (up to 8 days back) for each of these cases, as { caseGUID: timestamp }.
+ * The case list only sees events inside the time range, so a case that began before it would look as if
+ * it started at the range's edge. Returns null if the lookup fails.
+ */
+async function fetchFirstEvents(app, guids) {
+  const first = {};
+  try {
+    for (let i = 0; i < guids.length; i += NEW_CASE_CHUNK) {
+      const ids = guids.slice(i, i + NEW_CASE_CHUNK).map((g) => `'${esc(g)}'`).join(', ');
+      // eslint-disable-next-line no-await-in-loop
+      const rows = await runIn(app, `
+        SELECT min(timestamp) AS first FROM ${SESSION_EVENT_TYPES.join(', ')}
+        WHERE appName = '${esc(app.name)}' AND caseGUID IN (${ids})
+        FACET caseGUID LIMIT MAX SINCE 8 days ago`);
+      rows.forEach((r) => {
+        const g = Array.isArray(r.facet) ? r.facet[0] : r.caseGUID || r.facet;
+        if (g && r.first) first[g] = r.first;
+      });
+    }
+  } catch (e) {
+    return null;
+  }
+  return first;
+}
+
+/**
+ * One row per case (caseGUID) in the time range: when it started and ended, its real errors, whether it
+ * was completed, and whether it was created in the range.
+ *
+ * Completed: the case has a `signatureCompleted` event in the range.
+ * Created: the case went through the new-case handoff (`NEW_CASE_FROM_SCREEN` to another screen), and that
+ * handoff came within `NEW_CASE_GRACE_MS` of the case's very first event. That first event is looked up over
+ * everything stored (8 days), not just the range, so a case begun earlier that someone merely reopens and
+ * passes through that screen is not counted. If that lookup fails, the first event inside the range is used.
+ *
+ * Temporary cases (caseGUID starting with TEMPID, logged before a case number exists) are left out, so
+ * each real case is counted once.
  */
 export async function fetchCases({ app, timeRange, userRole, userId }) {
   const where = [`appName = '${esc(app.name)}'`, "caseGUID IS NOT NULL AND caseGUID != '' AND caseGUID NOT LIKE 'TEMPID%'"];
@@ -93,6 +134,8 @@ export async function fetchCases({ app, timeRange, userRole, userId }) {
       min(timestamp) AS startedAt,
       max(timestamp) AS endedAt,
       filter(min(timestamp), WHERE actionName = 'signatureCompleted') AS signedAt,
+      filter(min(timestamp), WHERE actionName = 'navigationLog' AND previousScreen = '${esc(NEW_CASE_FROM_SCREEN)}'
+        AND currentScreen != '${esc(NEW_CASE_FROM_SCREEN)}') AS createdAt,
       filter(count(*), WHERE eventType() = 'JavaScriptError' AND errorMessage != '${esc(MASKED_ERROR_MESSAGE)}') AS realErrors
     FROM ${SESSION_EVENT_TYPES.join(', ')}
     WHERE ${where.join(' AND ')}
@@ -100,13 +143,24 @@ export async function fetchCases({ app, timeRange, userRole, userId }) {
     LIMIT MAX
     ${sinceClause(timeRange)}
   `);
-  return rows.map((r) => ({
-    startedAt: r.startedAt,
-    endedAt: r.endedAt,
-    signedAt: r.signedAt || null,
-    completed: Boolean(r.signedAt),
-    realErrors: r.realErrors || 0,
-  }));
+  // Only the cases that passed through the handoff close to the edge of what the range shows need the
+  // full-history check; the rest are either clearly not created or clearly created inside the range.
+  const near = (r) => r.createdAt && r.createdAt - r.startedAt <= NEW_CASE_GRACE_MS;
+  const candidates = rows.filter(near).map((r) => (Array.isArray(r.facet) ? r.facet[0] : r.caseGUID || r.facet));
+  const firstEver = candidates.length ? await fetchFirstEvents(app, candidates) : {};
+  return rows.map((r) => {
+    const guid = Array.isArray(r.facet) ? r.facet[0] : r.caseGUID || r.facet;
+    const began = (firstEver && firstEver[guid]) || r.startedAt;
+    return {
+      startedAt: r.startedAt,
+      endedAt: r.endedAt,
+      signedAt: r.signedAt || null,
+      completed: Boolean(r.signedAt),
+      createdAt: r.createdAt || null,
+      created: Boolean(near(r)) && r.createdAt - Math.min(began, r.startedAt) <= NEW_CASE_GRACE_MS,
+      realErrors: r.realErrors || 0,
+    };
+  });
 }
 
 /**

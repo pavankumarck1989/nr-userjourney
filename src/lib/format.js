@@ -97,3 +97,37 @@ export function formatStamp(ts) {
     second: '2-digit',
   });
 }
+
+/** A length without spaces inside the units, for the billboard: "38m 56s", "2h 5m", "45s". */
+export function formatTight(ms) {
+  return formatDuration(ms).replace(/ (?=[hms]\b)/g, '');
+}
+
+/**
+ * The period the time picker covers, as text: "Dec 11, 12:14 pm – Dec 14, 12:14 pm" (the year is added
+ * when it is not the current one). Handles an absolute range, a relative one ("Since 3 days ago") and
+ * the default of one day.
+ */
+export function formatRange(timeRange) {
+  const now = Date.now();
+  let from = now - 24 * 60 * 60 * 1000;
+  let to = now;
+  if (timeRange && timeRange.begin_time && timeRange.end_time) {
+    from = timeRange.begin_time;
+    to = timeRange.end_time;
+  } else if (timeRange && timeRange.duration) {
+    from = now - timeRange.duration;
+  }
+  const year = new Date(now).getFullYear();
+  const text = (t) => {
+    const d = new Date(t);
+    return d.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      ...(d.getFullYear() === year ? {} : { year: 'numeric' }),
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  };
+  return `${text(from)} – ${text(to)}`;
+}
